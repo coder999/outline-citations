@@ -65,7 +65,7 @@ async function loadIndex(): Promise<StyleSummary[]> {
  */
 export async function searchStyles(
   query: string,
-  limit = 25
+  limit = 25,
 ): Promise<StyleSummary[]> {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) {
@@ -119,7 +119,7 @@ async function download(id: string): Promise<string> {
  * @returns the title and the independent style XML.
  */
 export async function getStyle(
-  id: string
+  id: string,
 ): Promise<{ id: string; title: string; xml: string }> {
   const key = `citations:style:${id}`;
   const cached = await Redis.defaultClient.get(key);

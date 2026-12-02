@@ -29,6 +29,7 @@ export enum IntegrationService {
   Figma = "figma",
   Notion = "notion",
   Paperpile = "paperpile",
+  Zotero = "zotero",
   Markdown = "markdown",
   Slab = "slab",
   OKF = "okf",

@@ -42,7 +42,7 @@ router.post(
       token: apiKey,
     });
     ctx.body = { success: true };
-  }
+  },
 );
 
 router.post("paperpile.disconnect", auth(), async (ctx: Context) => {
@@ -67,10 +67,27 @@ router.post(
       throw ValidationError("Paperpile is not connected");
     }
     const items = await new Paperpile(authentication.token).search(
-      ctx.input.body.query
+      ctx.input.body.query,
     );
     ctx.body = { data: items };
-  }
+  },
+);
+
+router.post(
+  "paperpile.items",
+  auth(),
+  validate(T.PaperpileItemsSchema),
+  async (ctx: Context<T.PaperpileItemsReq>) => {
+    const authentication = await findAuth(ctx.auth.user.id);
+    if (!authentication) {
+      throw ValidationError("Paperpile is not connected");
+    }
+    ctx.body = {
+      data: await new Paperpile(authentication.token).getItems(
+        ctx.input.body.ids,
+      ),
+    };
+  },
 );
 
 export default router;

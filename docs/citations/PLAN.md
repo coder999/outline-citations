@@ -82,8 +82,9 @@ The design should be mergeable upstream. If upstream declines, it should still b
 - Provider plugins:
   - `plugins/paperpile`: OAuth (`/.well-known/oauth-authorization-server`, PKCE S256, dynamic client registration). Tokens are stored in `IntegrationAuthentication`, following `plugins/linear/server/api/linear.ts`. Uses REST `/v1/search`, `/v1/references`, `/v1/references/save`. Rate limit is 200/min per user; the client debounces.
   - `plugins/zotero`: OAuth 1.0a (zotero.org), or an API key. Uses the Web API v3 (`/users/{id}/items?q=`, `format=csljson`). Requires the library synced to zotero.org.
-  - Online search is server-side in `plugins/citations`:
-    - Crossref `api.crossref.org/works`, with the polite-pool contact read from an env var and nothing hard-coded
+    - Built in M4 with the API key only (zotero.org/settings/keys). Zotero's CSL-JSON `id` is `libraryID/itemKey`, where libraryID is an internal number, not the user id; the provider rewrites it to `userID/itemKey`, which the Word export needs for `http://zotero.org/users/<userID>/items/<key>`. Found by the e2e on 2026-12-02.
+  - Online search is server-side in `plugins/citations` (`citations.online`):
+    - Crossref `api.crossref.org/works`, with the polite-pool contact read from `CITATIONS_CONTACT_EMAIL` (optional) and nothing hard-coded
     - PubMed E-utilities `esearch` plus `esummary`
     - Results are converted to CSL-JSON.
 - `IntegrationService` gains `Paperpile` and `Zotero` (`shared/types/integrations.ts`).
@@ -127,6 +128,8 @@ Estimates are rough agent-hours. Each milestone ends on the test instance with a
 | M2 | Per-document style plus team default, style shortlist and search-all, Paperpile provider (OAuth plus key fallback), `/cite`, toolbar button, shortcut, edit popover, "Update from library" | 14–20 h |
 | M3 | `.docx` export: document body plus Paperpile, Zotero and plain citation modes, export dialog; verified in desktop Word with both add-ins | 12–16 h |
 | M4 | Zotero provider, Crossref/PubMed online search with save-to-library, DOI/PMID dedupe, polish, upstream-ready tests, docs | 14–20 h |
+
+**"Update from library"** (moved from M2 to M4) is under Document options → Citation style. It asks each connected provider for the cited references by id (`paperpile.items`, `zotero.items`) and replaces the stored snapshots that changed. References from online search, or no longer in the library, are left as they are.
 
 Upstream sequencing, if #14846 gets a positive answer:
 

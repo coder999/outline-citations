@@ -41,7 +41,7 @@ describe("paperpileToCsl", () => {
 
   it("falls back to a journal article for unknown types", () => {
     expect(paperpileToCsl({ id: "x", type: "mystery" }).type).toBe(
-      "article-journal"
+      "article-journal",
     );
   });
 });

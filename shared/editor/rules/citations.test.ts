@@ -1,5 +1,6 @@
 import type { JSONNode } from "../../test/editor";
 import { findNodes, parser, schema, serializer } from "../../test/editor";
+import { canonicalRefIds } from "../lib/citations";
 import { parseCitationBody } from "./citations";
 
 const parseToJSON = (markdown: string): JSONNode | undefined =>
@@ -60,5 +61,24 @@ describe("citation markdown rules", () => {
       ]),
     ]);
     expect(serializer.serialize(doc).trim()).toBe("[@Edelman2020-nf]");
+  });
+});
+
+describe("canonicalRefIds", () => {
+  it("merges references that are the same paper by DOI or PMID", () => {
+    const map = canonicalRefIds([
+      [{ refId: "lib-1", csl: { id: "lib-1", DOI: "10.1056/NEJMoa1008232" } }],
+      [
+        {
+          refId: "doi:10.1056/nejmoa1008232",
+          csl: { id: "x", DOI: "10.1056/NEJMOA1008232", PMID: "20961243" },
+        },
+        { refId: "pmid:20961243", csl: { id: "y", PMID: "20961243" } },
+        { refId: "other", csl: { id: "other" } },
+      ],
+    ]);
+    expect(map.get("doi:10.1056/nejmoa1008232")).toBe("lib-1");
+    expect(map.get("pmid:20961243")).toBe("lib-1");
+    expect(map.get("other")).toBe("other");
   });
 });

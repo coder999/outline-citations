@@ -43,12 +43,12 @@ export class Paperpile {
   async search(query: string, limit = 10): Promise<CslItem[]> {
     if (!query.trim()) {
       const recent = await this.get<{ data: PaperpileReference[] }>(
-        `/references?limit=${limit}`
+        `/references?limit=${limit}`,
       );
       return recent.data.map(paperpileToCsl);
     }
     const found = await this.get<{ data: { referenceId?: string }[] }>(
-      `/search?q=${encodeURIComponent(query)}&limit=${limit}`
+      `/search?q=${encodeURIComponent(query)}&limit=${limit}`,
     );
     // Paperpile ignores `limit` on search, so cap it here.
     const ids = found.data
@@ -56,13 +56,25 @@ export class Paperpile {
       .slice(0, limit);
     // ponytail: one request per hit (Paperpile has no batch get); limit keeps
     // this at 11 calls per search against the 200/min per-user quota.
+    return this.getItems(ids);
+  }
+
+  /**
+   * Fetches references by id, skipping any no longer in the library.
+   *
+   * @param ids Paperpile reference ids.
+   * @returns the references as CSL-JSON.
+   */
+  async getItems(ids: string[]): Promise<CslItem[]> {
     const refs = await Promise.all(
       ids.map((id) =>
         this.get<{ data: PaperpileReference }>(
-          `/references/${encodeURIComponent(id)}`
-        ).then((res) => res.data ?? (res as unknown as PaperpileReference))
-      )
+          `/references/${encodeURIComponent(id)}`,
+        )
+          .then((res) => res.data ?? (res as unknown as PaperpileReference))
+          .catch(() => undefined),
+      ),
     );
-    return refs.map(paperpileToCsl);
+    return refs.flatMap((ref) => (ref ? [paperpileToCsl(ref)] : []));
   }
 }

@@ -1,10 +1,12 @@
-import { DocumentIcon } from "outline-icons";
+import { DocumentIcon, RestoreIcon } from "outline-icons";
+import { toast } from "sonner";
 import { createAction } from "~/actions";
 import { ActiveDocumentSection } from "~/actions/sections";
 import { Hook, PluginManager } from "~/utils/PluginManager";
 import config from "../plugin.json";
 import CitationPickerExtension from "./CitationPickerExtension";
 import CitationRender from "./CitationRender";
+import { editors, updateFromLibrary } from "./updateFromLibrary";
 
 PluginManager.add([
   {
@@ -49,6 +51,34 @@ PluginManager.add([
             />
           ),
         });
+      },
+    }),
+  },
+  {
+    ...config,
+    type: Hook.CitationAction,
+    value: createAction({
+      name: ({ t }) => t("Update from library"),
+      analyticsName: "Update citations from library",
+      section: ActiveDocumentSection,
+      icon: <RestoreIcon />,
+      visible: ({ activeDocumentId }) =>
+        !!activeDocumentId && editors.has(activeDocumentId),
+      perform: async ({ activeDocumentId, t }) => {
+        const editor = activeDocumentId && editors.get(activeDocumentId);
+        if (!editor) {
+          return;
+        }
+        try {
+          const count = await updateFromLibrary(editor);
+          toast.success(
+            count
+              ? t("Updated {{ count }} reference", { count })
+              : t("References are up to date"),
+          );
+        } catch {
+          toast.error(t("Could not reach your reference library"));
+        }
       },
     }),
   },

@@ -25,11 +25,20 @@ export type PickerState = {
 
 type Props = {
   state: PickerState;
-  /** Finds references; providers plug in here (M2). */
+  /** Searches the user's libraries (or the samples, with none connected). */
   search: (query: string) => Promise<CslItem[]>;
+  /** Searches PubMed and Crossref. */
+  searchOnline: (query: string) => Promise<CslItem[]>;
   onDone: (items: CiteItem[]) => void;
   onCancel: () => void;
 };
+
+/** DOI and PMID of a reference, for spotting the same paper twice. */
+const paperIds = (item?: CslItem) =>
+  [
+    item?.DOI && `doi:${String(item.DOI).toLowerCase()}`,
+    item?.PMID && `pmid:${String(item.PMID)}`,
+  ].filter(Boolean) as string[];
 
 const year = (item: CslItem) =>
   (item.issued as { "date-parts"?: number[][] } | undefined)?.[
@@ -77,11 +86,12 @@ function CitationPicker(props: Props) {
   );
 }
 
-function Body({ state, search, onDone, onCancel }: Props) {
+function Body({ state, search, searchOnline, onDone, onCancel }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = React.useState("");
   const [selected, setSelected] = React.useState<CiteItem[]>(state.initial);
   const [results, setResults] = React.useState<CslItem[]>([]);
+  const [online, setOnline] = React.useState<CslItem[]>([]);
   const [active, setActive] = React.useState(0);
 
   React.useEffect(() => {
@@ -89,21 +99,49 @@ function Body({ state, search, onDone, onCancel }: Props) {
     // Debounced: a provider search can cost several API calls.
     const timer = setTimeout(
       () => void search(query).then((found) => current && setResults(found)),
-      query ? 300 : 0
+      query ? 300 : 0,
     );
     return () => {
       current = false;
       clearTimeout(timer);
     };
   }, [query, search]);
+
+  React.useEffect(() => {
+    let current = true;
+    // Slower and costs two outside services, so it waits a little longer.
+    const timer = setTimeout(
+      () =>
+        void (
+          query.trim().length < 3 ? Promise.resolve([]) : searchOnline(query)
+        )
+          .catch(() => [])
+          .then((found) => current && setOnline(found)),
+      query.trim().length < 3 ? 0 : 600,
+    );
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [query, searchOnline]);
+
   const selectedIds = new Set(selected.map((item) => item.refId));
-  const unselected = results.filter((item) => !selectedIds.has(item.id));
+  const libraryResults = results.filter((item) => !selectedIds.has(item.id));
+  // An online paper already in the library, or already ticked, is not shown.
+  const known = new Set(
+    [...selected.map((item) => item.csl), ...results].flatMap(paperIds),
+  );
+  const onlineResults = online.filter(
+    (item) =>
+      !selectedIds.has(item.id) && !paperIds(item).some((id) => known.has(id)),
+  );
+  const unselected = [...libraryResults, ...onlineResults];
 
   const toggle = (csl: CslItem) =>
     setSelected((prev) =>
       prev.some((item) => item.refId === csl.id)
         ? prev.filter((item) => item.refId !== csl.id)
-        : [...prev, { refId: csl.id, csl }]
+        : [...prev, { refId: csl.id, csl }],
     );
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
@@ -156,7 +194,7 @@ function Body({ state, search, onDone, onCancel }: Props) {
               aria-label={t("Remove")}
               onChange={() =>
                 setSelected((prev) =>
-                  prev.filter((p) => p.refId !== item.refId)
+                  prev.filter((p) => p.refId !== item.refId),
                 )
               }
             />
@@ -173,8 +211,8 @@ function Body({ state, search, onDone, onCancel }: Props) {
                       ? locator
                         ? { ...p, label: "page", locator }
                         : { refId: p.refId, csl: p.csl }
-                      : p
-                  )
+                      : p,
+                  ),
                 );
               }}
               onKeyDown={(e) => {
@@ -189,18 +227,22 @@ function Body({ state, search, onDone, onCancel }: Props) {
         ))}
         {selected.length > 0 && unselected.length > 0 && <Divider />}
         {unselected.map((csl, index) => (
-          <Row
-            key={csl.id}
-            $active={index === active}
-            onMouseEnter={() => setActive(index)}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              toggle(csl);
-            }}
-          >
-            <input type="checkbox" checked={false} readOnly tabIndex={-1} />
-            <Reference item={csl} fallback={csl.id} />
-          </Row>
+          <React.Fragment key={csl.id}>
+            {index === libraryResults.length && (
+              <Section>{t("Online · PubMed and Crossref")}</Section>
+            )}
+            <Row
+              $active={index === active}
+              onMouseEnter={() => setActive(index)}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                toggle(csl);
+              }}
+            >
+              <input type="checkbox" checked={false} readOnly tabIndex={-1} />
+              <Reference item={csl} fallback={csl.id} />
+            </Row>
+          </React.Fragment>
         ))}
         {!unselected.length && !selected.length && (
           <Empty>{t("No references found")}</Empty>
@@ -305,6 +347,13 @@ const Title = styled.span`
 
 const Meta = styled.span`
   font-size: 12px;
+  color: ${s("textTertiary")};
+`;
+
+const Section = styled.div`
+  padding: 8px 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
   color: ${s("textTertiary")};
 `;
 

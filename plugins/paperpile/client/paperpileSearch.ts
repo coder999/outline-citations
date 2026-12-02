@@ -29,3 +29,20 @@ export async function paperpileSearch(query: string): Promise<CslItem[]> {
   const res = await client.post("/paperpile.search", { query });
   return res.data as CslItem[];
 }
+
+/**
+ * Fetches references from the user's Paperpile library by id.
+ *
+ * @param ids CSL ids of Paperpile references.
+ * @returns the current CSL-JSON of those still in the library.
+ */
+export async function paperpileGetItems(ids: string[]): Promise<CslItem[]> {
+  const out: CslItem[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const res = await client.post("/paperpile.items", {
+      ids: ids.slice(i, i + 50),
+    });
+    out.push(...(res.data as CslItem[]));
+  }
+  return out;
+}

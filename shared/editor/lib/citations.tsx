@@ -106,3 +106,29 @@ export function citeKey(item: CiteItem): string {
   const key = item.csl?.["citation-key"];
   return typeof key === "string" && key ? key : item.refId;
 }
+
+/**
+ * Maps each cited reference to the first one in the document that is the
+ * same paper (same DOI or PMID), so a paper cited from two sources gets one
+ * number and one bibliography entry.
+ *
+ * @param citations every citation's items, in document order.
+ * @returns refId to the refId it should be formatted as.
+ */
+export function canonicalRefIds(citations: CiteItem[][]): Map<string, string> {
+  const byPaper = new Map<string, string>();
+  const canonical = new Map<string, string>();
+  for (const item of citations.flat()) {
+    if (canonical.has(item.refId)) {
+      continue;
+    }
+    const ids = [
+      item.csl?.DOI && `doi:${String(item.csl.DOI).toLowerCase()}`,
+      item.csl?.PMID && `pmid:${String(item.csl.PMID)}`,
+    ].filter(Boolean) as string[];
+    const first = ids.map((id) => byPaper.get(id)).find(Boolean);
+    canonical.set(item.refId, first ?? item.refId);
+    ids.forEach((id) => byPaper.set(id, first ?? item.refId));
+  }
+  return canonical;
+}

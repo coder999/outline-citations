@@ -2,7 +2,11 @@ import { BookmarkIcon } from "outline-icons";
 import { createLazyComponent } from "~/components/LazyLoad";
 import { Hook, PluginManager } from "~/utils/PluginManager";
 import config from "../plugin.json";
-import { paperpileSearch, paperpileStatus } from "./paperpileSearch";
+import {
+  paperpileGetItems,
+  paperpileSearch,
+  paperpileStatus,
+} from "./paperpileSearch";
 
 PluginManager.add([
   {
@@ -28,6 +32,7 @@ PluginManager.add([
       name: "Paperpile",
       isConnected: () => paperpileStatus(),
       search: paperpileSearch,
+      getItems: paperpileGetItems,
     },
   },
 ]);

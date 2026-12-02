@@ -31,6 +31,7 @@ export enum Hook {
   EditorExtension = "editorExtension",
   CitationProvider = "citationProvider",
   ExportAction = "exportAction",
+  CitationAction = "citationAction",
 }
 
 /**
@@ -100,9 +101,13 @@ type PluginValueMap = {
     isConnected: () => Promise<boolean>;
     /** Searches the user's references; an empty query lists recent ones. */
     search: (query: string) => Promise<CslItem[]>;
+    /** Fetches references by their CSL id, skipping deleted ones. */
+    getItems?: (ids: string[]) => Promise<CslItem[]>;
   };
   /** An extra format in the document's Export menu. */
   [Hook.ExportAction]: ActionVariant;
+  /** An extra entry in the document's Citation style menu. */
+  [Hook.CitationAction]: ActionVariant;
 };
 
 export type Plugin<T extends Hook> = {

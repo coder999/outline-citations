@@ -17,3 +17,9 @@ export const CitationsStyleSchema = BaseSchema.extend({
 });
 
 export type CitationsStyleReq = z.infer<typeof CitationsStyleSchema>;
+
+export const CitationsOnlineSchema = BaseSchema.extend({
+  body: z.object({ query: z.string().max(500) }),
+});
+
+export type CitationsOnlineReq = z.infer<typeof CitationsOnlineSchema>;

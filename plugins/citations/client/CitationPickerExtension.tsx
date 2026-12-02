@@ -6,10 +6,12 @@ import { v4 as uuidv4 } from "uuid";
 import Extension from "@shared/editor/lib/Extension";
 import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
 import { isInCode } from "@shared/editor/queries/isInCode";
+import { client } from "~/utils/ApiClient";
 import { Hook, PluginManager } from "~/utils/PluginManager";
 import CitationPicker from "./CitationPicker";
 import type { PickerState } from "./CitationPicker";
 import { stubReferences } from "./stubReferences";
+import { editors } from "./updateFromLibrary";
 
 /**
  * Searches every connected provider (Paperpile, ...). With none connected,
@@ -25,7 +27,7 @@ const search = async (query: string): Promise<CslItem[]> => {
   const providers = PluginManager.getHooks(Hook.CitationProvider);
   const connected = (
     await Promise.all(
-      providers.map(async (p) => ((await p.value.isConnected()) ? p : null))
+      providers.map(async (p) => ((await p.value.isConnected()) ? p : null)),
     )
   ).filter(Boolean);
   if (connected.length) {
@@ -34,7 +36,7 @@ const search = async (query: string): Promise<CslItem[]> => {
         const items = await p!.value.search(query).catch((): CslItem[] => []);
         items.forEach((item) => sourceById.set(item.id, p!.value.name));
         return items;
-      })
+      }),
     );
     return results.flat();
   }
@@ -42,8 +44,21 @@ const search = async (query: string): Promise<CslItem[]> => {
   return stubReferences.filter((item) =>
     JSON.stringify([item.title, item.author, item.issued, item["citation-key"]])
       .toLowerCase()
-      .includes(q)
+      .includes(q),
   );
+};
+
+/**
+ * Searches PubMed and Crossref through the server.
+ *
+ * @param query the search text, a DOI or a PMID.
+ * @returns matching papers.
+ */
+const searchOnline = async (query: string): Promise<CslItem[]> => {
+  const res = await client.post("/citations.online", { query });
+  const items = res.data as CslItem[];
+  items.forEach((item) => sourceById.set(item.id, "online"));
+  return items;
 };
 
 /**
@@ -69,13 +84,13 @@ export default class CitationPickerExtension extends Extension {
         coords.left,
         coords.top,
         0,
-        coords.bottom - coords.top
+        coords.bottom - coords.top,
       );
       this.state.pos = pos;
       this.state.editing = editing;
       this.state.initial = initial;
       this.state.open = true;
-    }
+    },
   );
 
   private close = action(() => {
@@ -115,7 +130,7 @@ export default class CitationPickerExtension extends Extension {
         // Deferred so the block menu finishes removing "/cite" first.
         setTimeout(
           () => this.open(this.editor.view.state.selection.to, false, []),
-          0
+          0,
         );
         return !!state;
       },
@@ -149,6 +164,20 @@ export default class CitationPickerExtension extends Extension {
   get plugins() {
     return [
       new Plugin({
+        // Lets document actions reach this editor ("Update from library").
+        view: () => {
+          const id = this.editor.props.id;
+          if (id && !this.editor.props.readOnly) {
+            editors.set(id, this.editor);
+          }
+          return {
+            destroy: () => {
+              if (id && editors.get(id) === this.editor) {
+                editors.delete(id);
+              }
+            },
+          };
+        },
         // Keep the remembered position valid while others edit the document.
         appendTransaction: (transactions) => {
           if (this.state.open) {
@@ -175,6 +204,7 @@ export default class CitationPickerExtension extends Extension {
     <CitationPicker
       state={this.state}
       search={search}
+      searchOnline={searchOnline}
       onDone={this.done}
       onCancel={this.close}
     />

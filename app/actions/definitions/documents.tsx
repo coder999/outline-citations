@@ -1943,6 +1943,7 @@ export const changeCitationStyle = createActionWithChildren({
       ...[...citationStyles, ...extra].map(changeCitationStyleFactory),
       ActionSeparator,
       searchCitationStyles,
+      ...PluginManager.getHooks(Hook.CitationAction).map((hook) => hook.value),
     ];
   },
 });

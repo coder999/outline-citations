@@ -97,7 +97,7 @@ function ExportWordDialog({ document, onDone }: Props) {
         new Blob([bytes as Uint8Array<ArrayBuffer>], {
           type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         }),
-        `${document.displayTitle}.docx`
+        `${document.displayTitle}.docx`,
       );
       onDone();
     } catch (err) {

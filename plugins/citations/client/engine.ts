@@ -1,5 +1,6 @@
 import type {
   BibliographyEntry,
+  CiteItem,
   CslItem,
   Run,
 } from "@shared/editor/lib/citations";
@@ -16,7 +17,7 @@ type Render = (
   styleXml: string,
   localeXml: string,
   itemsJson: string,
-  clustersJson: string
+  clustersJson: string,
 ) => string;
 
 let loading: Promise<Render> | undefined;
@@ -54,9 +55,37 @@ export function format(
   style: string,
   locale: string,
   items: CslItem[],
-  clusters: EngineCite[][]
+  clusters: EngineCite[][],
 ): EngineOutput {
   return JSON.parse(
-    render(style, locale, JSON.stringify(items), JSON.stringify(clusters))
+    render(style, locale, JSON.stringify(items), JSON.stringify(clusters)),
   );
+}
+
+/**
+ * Turns one citation's references into engine cites, merging references
+ * that are the same paper, and collects their data.
+ *
+ * @param cites the citation's references.
+ * @param canonical refId to the refId it is formatted as.
+ * @param items collects the CSL data by formatted id.
+ * @returns the cluster, empty if no reference has data.
+ */
+export function toEngineCites(
+  cites: CiteItem[],
+  canonical: Map<string, string>,
+  items: Map<string, CslItem>,
+): EngineCite[] {
+  const cluster: EngineCite[] = [];
+  for (const { refId, csl, label, locator } of cites) {
+    const id = canonical.get(refId) ?? refId;
+    if (!csl || cluster.some((c) => c.id === id)) {
+      continue;
+    }
+    if (!items.has(id)) {
+      items.set(id, { ...csl, id });
+    }
+    cluster.push({ id, label, locator });
+  }
+  return cluster;
 }

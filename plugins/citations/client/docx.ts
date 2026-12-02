@@ -6,9 +6,9 @@ import type {
   CslItem,
   Run,
 } from "@shared/editor/lib/citations";
-import { citeKey } from "@shared/editor/lib/citations";
+import { canonicalRefIds, citeKey } from "@shared/editor/lib/citations";
 import enUS from "../shared/csl/locales-en-US.xml?raw";
-import { format, loadEngine } from "./engine";
+import { format, loadEngine, toEngineCites } from "./engine";
 import type { EngineCite, EngineOutput } from "./engine";
 import { loadStyle } from "./loadStyle";
 
@@ -97,7 +97,7 @@ const engineRuns = (runs: Run[], extra: RunProps = {}) =>
         sub: r.sub,
         smallCaps: r.smallCaps,
         underline: r.underline,
-      })
+      }),
     )
     .join("");
 
@@ -130,7 +130,7 @@ const base64 = (bytes: Uint8Array) => {
 const randomId = (length: number, alphabet: string) =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(length)),
-    (n) => alphabet[n % alphabet.length]
+    (n) => alphabet[n % alphabet.length],
   ).join("");
 
 // ponytail: only PP_ARTICLE was seen in a real add-in file; the others are
@@ -158,8 +158,8 @@ export function toPaperpileItem(item: CiteItem): Record<string, unknown> {
   const csl = item.csl ?? { id: item.refId };
   const people =
     (csl.author as
-      | { family?: string; given?: string; literal?: string }[]
-      | undefined) ?? [];
+      { family?: string; given?: string; literal?: string }[] | undefined) ??
+    [];
   const [year, month, day] =
     (csl.issued as { "date-parts"?: number[][] } | undefined)?.[
       "date-parts"
@@ -201,6 +201,19 @@ export function toPaperpileItem(item: CiteItem): Record<string, unknown> {
   return JSON.parse(JSON.stringify(out)); // drops undefined
 }
 
+/**
+ * Links a reference cited from Zotero back to its library item; others are
+ * embedded only.
+ *
+ * @param item the cited reference.
+ * @returns the item's Zotero URI, if it came from a Zotero library.
+ */
+const zoteroUri = (item: CiteItem) => {
+  const match =
+    item.source === "zotero" && item.refId.match(/^(\d+)\/([A-Z0-9]{8})$/);
+  return match ? [`http://zotero.org/users/${match[1]}/items/${match[2]}`] : [];
+};
+
 /** Field writers for one export mode. */
 type FieldWriter = {
   citation: (items: CiteItem[], runs: Run[]) => string;
@@ -215,17 +228,19 @@ function fieldWriter(options: Options): FieldWriter {
         citation: (items, runs) => {
           const pp = items.map(toPaperpileItem);
           const blob = base64(
-            zlibSync(strToU8(JSON.stringify(pp)), { level: 9 })
+            zlibSync(strToU8(JSON.stringify(pp)), { level: 9 }),
           );
           const clusterId = Array.from(
             { length: 4 },
             () =>
               randomId(1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") +
-              randomId(3, "0123456789")
+              randomId(3, "0123456789"),
           ).join("");
           const instr =
             `ADDIN paperpile_citation <clusterId>${clusterId}</clusterId><metadata>` +
-            pp.map((i) => `<citation><id>${i._id}</id></citation>`).join("") +
+            pp
+              .map((i) => `<citation><id>${String(i._id)}</id></citation>`)
+              .join("") +
             `</metadata><data>${blob}</data> \\* MERGEFORMAT`;
           return field(instr, engineRuns(runs, { noProof: true }));
         },
@@ -240,7 +255,7 @@ function fieldWriter(options: Options): FieldWriter {
           "paperpile-clusterType": "normal",
           "paperpile-doc-id": randomId(
             16,
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
           ),
           "paperpile-doc-name": options.title.slice(0, 200) || "Document",
           "paperpile-includeDoi": "false",
@@ -251,8 +266,7 @@ function fieldWriter(options: Options): FieldWriter {
         }),
       };
     case CitationFieldMode.Zotero: {
-      // Zotero numbers items within the document; uris stay empty because
-      // these references are embedded rather than linked to a Zotero library.
+      // Zotero numbers items within the document.
       const numbers = new Map<string, number>();
       return {
         citation: (items, runs) => {
@@ -271,7 +285,7 @@ function fieldWriter(options: Options): FieldWriter {
               const id = numbers.get(item.refId)!;
               return {
                 id,
-                uris: [],
+                uris: zoteroUri(item),
                 itemData: { ...item.csl, id },
                 ...(item.locator
                   ? { locator: item.locator, label: item.label ?? "page" }
@@ -283,7 +297,7 @@ function fieldWriter(options: Options): FieldWriter {
           };
           return field(
             `ADDIN ZOTERO_ITEM CSL_CITATION ${JSON.stringify(json)}`,
-            engineRuns(runs)
+            engineRuns(runs),
           );
         },
         bibliography: () => ({
@@ -334,17 +348,15 @@ async function formatDocument(doc: PMNode, styleId: string) {
   const items = new Map<string, CslItem>();
   const clusters: EngineCite[][] = [];
   const index: (number | null)[] = [];
+  const canonical = canonicalRefIds(citations);
   for (const cites of citations) {
-    const usable = cites.filter((c) => c.csl);
-    if (!usable.length) {
+    const cluster = toEngineCites(cites, canonical, items);
+    if (!cluster.length) {
       index.push(null);
       continue;
     }
-    usable.forEach((c) => items.set(c.refId, { ...c.csl!, id: c.refId }));
     index.push(clusters.length);
-    clusters.push(
-      usable.map(({ refId, label, locator }) => ({ id: refId, label, locator }))
-    );
+    clusters.push(cluster);
   }
   let out: EngineOutput = {
     clusters: [],
@@ -373,7 +385,7 @@ class BodyWriter {
 
   constructor(
     private fields: FieldWriter,
-    private formatted: Awaited<ReturnType<typeof formatDocument>>
+    private formatted: Awaited<ReturnType<typeof formatDocument>>,
   ) {}
 
   /** Hyperlink relationships, for document.xml.rels. */
@@ -389,7 +401,7 @@ class BodyWriter {
   private link(href: string) {
     const id = `rIdLink${this.rels.length + 1}`;
     this.rels.push(
-      `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${attr(href)}" TargetMode="External"/>`
+      `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${attr(href)}" TargetMode="External"/>`,
     );
     return id;
   }
@@ -423,7 +435,7 @@ class BodyWriter {
             return runs
               ? this.fields.citation(
                   items.filter((i) => i.csl),
-                  runs
+                  runs,
                 )
               : run(`[${items.map((i) => `@${citeKey(i)}`).join("; ")}]`);
           }
@@ -455,7 +467,7 @@ class BodyWriter {
         (ordered
           ? `<w:lvlOverride w:ilvl="0"><w:startOverride w:val="${start}"/></w:lvlOverride>`
           : "") +
-        `</w:num>`
+        `</w:num>`,
     );
     return id;
   }
@@ -463,14 +475,14 @@ class BodyWriter {
   /** Block content. */
   blocks(
     nodes: PMNode[] = [],
-    ctx: { style?: string; list?: { num: number; level: number } } = {}
+    ctx: { style?: string; list?: { num: number; level: number } } = {},
   ): string {
     return nodes.map((node) => this.block(node, ctx)).join("");
   }
 
   private block(
     node: PMNode,
-    ctx: { style?: string; list?: { num: number; level: number } }
+    ctx: { style?: string; list?: { num: number; level: number } },
   ): string {
     const style = (name?: string) =>
       name ? `<w:pStyle w:val="${name}"/>` : "";
@@ -481,13 +493,13 @@ class BodyWriter {
           : "";
         return this.para(
           this.inline(node.content),
-          style(ctx.list ? "ListParagraph" : ctx.style) + numPr
+          style(ctx.list ? "ListParagraph" : ctx.style) + numPr,
         );
       }
       case "heading":
         return this.para(
           this.inline(node.content),
-          style(`Heading${Math.min(Number(node.attrs?.level ?? 1), 6)}`)
+          style(`Heading${Math.min(Number(node.attrs?.level ?? 1), 6)}`),
         );
       case "blockquote":
       case "container_notice":
@@ -514,7 +526,7 @@ class BodyWriter {
                 ? this.para(
                     box + this.inline(first.content),
                     style("ListParagraph") +
-                      `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${num}"/></w:numPr>`
+                      `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${num}"/></w:numPr>`,
                   )
                 : this.block(first ?? { type: "paragraph" }, {
                     list: { num, level },
@@ -536,7 +548,7 @@ class BodyWriter {
       case "hr":
         return this.para(
           "",
-          `<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>`
+          `<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>`,
         );
       case "table":
         return this.table(node);
@@ -547,7 +559,7 @@ class BodyWriter {
       case "attachment":
       case "embed": {
         const label = String(
-          node.attrs?.alt || node.attrs?.title || node.attrs?.href || node.type
+          node.attrs?.alt || node.attrs?.title || node.attrs?.href || node.type,
         );
         return this.para(run(`[${label}]`, { italic: true }));
       }
@@ -567,9 +579,9 @@ class BodyWriter {
               (cell) =>
                 `<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>${
                   this.blocks(cell.content) || this.para("")
-                }</w:tc>`
+                }</w:tc>`,
             )
-            .join("")}</w:tr>`
+            .join("")}</w:tr>`,
       )
       .join("");
     const border = `w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"`;
@@ -606,7 +618,7 @@ class BodyWriter {
             label +
             engineRuns(entry.runs) +
             (i === entries.length - 1 ? parts.end : ""),
-          pPr
+          pPr,
         );
       })
       .join("");
@@ -624,7 +636,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 ${[1, 2, 3, 4, 5, 6]
   .map(
     (n) =>
-      `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${[36, 30, 26, 24, 22, 22][n - 1]}"/></w:rPr></w:style>`
+      `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${[36, 30, 26, 24, 22, 22][n - 1]}"/></w:rPr></w:style>`,
   )
   .join("\n")}
 <w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:left="720"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>

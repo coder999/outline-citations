@@ -41,7 +41,7 @@ const names = (list: PaperpileReference["author"]) =>
   list?.map((person) =>
     person.kind === "person" || person.family
       ? { family: person.family ?? "", given: person.given }
-      : { literal: person.name ?? person.family ?? "" }
+      : { literal: person.name ?? person.family ?? "" },
   );
 
 /**

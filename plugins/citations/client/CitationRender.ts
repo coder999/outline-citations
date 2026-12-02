@@ -8,12 +8,13 @@ import {
   CITATION_RUNS,
 } from "@shared/editor/lib/citations";
 import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
+import { canonicalRefIds } from "@shared/editor/lib/citations";
 import Logger from "~/utils/Logger";
 import { reaction } from "mobx";
 import stores from "~/stores";
 import { effectiveCitationStyle } from "~/utils/citationStyles";
 import enUS from "../shared/csl/locales-en-US.xml?raw";
-import { format, loadEngine } from "./engine";
+import { format, loadEngine, toEngineCites } from "./engine";
 import { loadStyle } from "./loadStyle";
 import type { EngineCite } from "./engine";
 
@@ -51,7 +52,7 @@ export default class CitationRender extends Extension {
     const id = this.editor.props.id;
     return effectiveCitationStyle(
       id ? stores.documents.get(id) : undefined,
-      stores.auth.team
+      stores.auth.team,
     );
   }
 
@@ -84,7 +85,7 @@ export default class CitationRender extends Extension {
             lastInput = input;
             if (!citations.length) {
               target.dispatch(
-                target.state.tr.setMeta(key, DecorationSet.empty)
+                target.state.tr.setMeta(key, DecorationSet.empty),
               );
               return;
             }
@@ -101,24 +102,20 @@ export default class CitationRender extends Extension {
             const items = new Map<string, CslItem>();
             const rendered: typeof current.citations = [];
             const clusters: EngineCite[][] = [];
+            const canonical = canonicalRefIds(
+              current.citations.map((c) => c.node.attrs.items as CiteItem[]),
+            );
             for (const c of current.citations) {
-              const cites = (c.node.attrs.items as CiteItem[]).filter(
-                (item) => item.csl
+              const cites = toEngineCites(
+                c.node.attrs.items as CiteItem[],
+                canonical,
+                items,
               );
               if (!cites.length) {
                 continue; // nothing to format; the node shows [@key]
               }
-              for (const item of cites) {
-                items.set(item.refId, { ...item.csl!, id: item.refId });
-              }
               rendered.push(c);
-              clusters.push(
-                cites.map(({ refId, label, locator }) => ({
-                  id: refId,
-                  label,
-                  locator,
-                }))
-              );
+              clusters.push(cites);
             }
 
             let decorations: Decoration[] = [];
@@ -129,7 +126,7 @@ export default class CitationRender extends Extension {
                   style,
                   enUS,
                   [...items.values()],
-                  clusters
+                  clusters,
                 );
                 decorations = rendered.map((c, i) =>
                   Decoration.node(
@@ -138,8 +135,8 @@ export default class CitationRender extends Extension {
                     {},
                     {
                       [CITATION_RUNS]: out.clusters[i],
-                    }
-                  )
+                    },
+                  ),
                 );
                 for (const b of current.bibliographies) {
                   decorations.push(
@@ -152,8 +149,8 @@ export default class CitationRender extends Extension {
                           entries: out.bibliography,
                           hangingIndent: out.hangingIndent,
                         },
-                      }
-                    )
+                      },
+                    ),
                   );
                 }
               } catch (err) {
@@ -163,8 +160,8 @@ export default class CitationRender extends Extension {
             target.dispatch(
               target.state.tr.setMeta(
                 key,
-                DecorationSet.create(target.state.doc, decorations)
-              )
+                DecorationSet.create(target.state.doc, decorations),
+              ),
             );
           };
 
@@ -177,7 +174,7 @@ export default class CitationRender extends Extension {
           // Re-render when the document's style changes, here or elsewhere.
           const disposeStyle = reaction(
             () => this.styleId,
-            () => schedule(view)
+            () => schedule(view),
           );
           return {
             update: (target, prev) => {
