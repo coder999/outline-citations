@@ -17,3 +17,13 @@ export const PaperpileSearchSchema = BaseSchema.extend({
 });
 
 export type PaperpileSearchReq = z.infer<typeof PaperpileSearchSchema>;
+
+export const PaperpileCallbackSchema = BaseSchema.extend({
+  query: z.object({
+    code: z.string().max(2000).optional(),
+    state: z.string().max(200).optional(),
+    error: z.string().max(200).optional(),
+  }),
+});
+
+export type PaperpileCallbackReq = z.infer<typeof PaperpileCallbackSchema>;

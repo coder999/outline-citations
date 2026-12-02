@@ -20,17 +20,24 @@ export class Paperpile {
   }
 
   /**
+   * Asks the REST API whether it accepts the token.
+   *
+   * @returns the HTTP status (200 when it works).
+   */
+  async probe(): Promise<number> {
+    const res = await fetch(`${BASE}/references?limit=1`, {
+      headers: { Authorization: `Bearer ${this.token}` },
+    });
+    return res.status;
+  }
+
+  /**
    * Checks the token works.
    *
    * @returns true if Paperpile accepts the token.
    */
   async verify(): Promise<boolean> {
-    try {
-      await this.get("/references?limit=1");
-      return true;
-    } catch {
-      return false;
-    }
+    return (await this.probe().catch(() => 0)) === 200;
   }
 
   /**
