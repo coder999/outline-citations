@@ -52,11 +52,14 @@ export enum HeadingPrefixStyle {
 export enum DocumentPreference {
   /** The style of prefix displayed before headings in the document. */
   HeadingPrefix = "headingPrefix",
+  /** The CSL style id used to format citations and the bibliography. */
+  CitationStyle = "citationStyle",
 }
 
 /** Document preference values, keyed by preference. */
 export type DocumentPreferences = {
   [DocumentPreference.HeadingPrefix]?: HeadingPrefixStyle;
+  [DocumentPreference.CitationStyle]?: string;
 };
 
 /** Styles of unread notification badge. */

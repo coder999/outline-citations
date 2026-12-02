@@ -424,6 +424,12 @@ export const DocumentsUpdateSchema = BaseSchema.extend({
       .object({
         /** The style of prefix displayed before headings in the doc */
         headingPrefix: z.enum(HeadingPrefixStyle).optional(),
+        /** The CSL style id used to format citations */
+        citationStyle: z
+          .string()
+          .max(255)
+          .regex(/^[a-z0-9-]+$/)
+          .optional(),
       })
       .nullish(),
 
@@ -639,6 +645,12 @@ export const DocumentsCreateSchema = BaseSchema.extend({
       .object({
         /** The style of prefix displayed before headings in the document */
         headingPrefix: z.enum(HeadingPrefixStyle).optional(),
+        /** The CSL style id used to format citations */
+        citationStyle: z
+          .string()
+          .max(255)
+          .regex(/^[a-z0-9-]+$/)
+          .optional(),
       })
       .nullish(),
 

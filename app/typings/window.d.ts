@@ -8,11 +8,11 @@ declare global {
     glob: {
       (
         pattern: string | string[],
-        option: { eager: true }
+        option: { eager: true; query?: string; import?: string }
       ): Record<string, unknown>;
       (
         pattern: string | string[],
-        option?: { eager?: false }
+        option?: { eager?: false; query?: string; import?: string }
       ): Record<string, () => Promise<unknown>>;
     };
   }

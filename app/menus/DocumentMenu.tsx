@@ -13,7 +13,10 @@ import { OverflowMenuButton } from "~/components/Menu/OverflowMenuButton";
 import { toMenuItems, toMobileMenuItems } from "~/components/Menu/transformer";
 import Switch from "~/components/Switch";
 import { actionToMenuItem } from "~/actions";
-import { changeHeadingPrefix } from "~/actions/definitions/documents";
+import {
+  changeCitationStyle,
+  changeHeadingPrefix,
+} from "~/actions/definitions/documents";
 import useActionContext, {
   ActionContextProvider,
 } from "~/hooks/useActionContext";
@@ -141,7 +144,12 @@ function DocumentMenu({
     return (
       <>
         <MenuSeparator />
-        {showDisplayOptions && <HeadingPrefixMenuItem />}
+        {showDisplayOptions && (
+          <DisplaySubmenuItem action={changeHeadingPrefix} />
+        )}
+        {showDisplayOptions && (
+          <DisplaySubmenuItem action={changeCitationStyle} />
+        )}
         <DisplayOptions>
           {can.updateInsights && (
             <Style>
@@ -217,13 +225,18 @@ function DocumentMenu({
 }
 
 /**
- * Renders the heading numbering submenu as part of the display options block.
- * A separate component so the action context is read inside the provider.
+ * Renders a display option submenu (heading numbering, citation style) as part
+ * of the display options block. A separate component so the action context is
+ * read inside the provider.
  */
-const HeadingPrefixMenuItem = observer(function HeadingPrefixMenuItem_() {
+const DisplaySubmenuItem = observer(function DisplaySubmenuItem_({
+  action,
+}: {
+  action: typeof changeHeadingPrefix;
+}) {
   const context = useActionContext({ isMenu: true });
   const isMobile = useMobile();
-  const item = actionToMenuItem(changeHeadingPrefix, context);
+  const item = actionToMenuItem(action, context);
 
   // On mobile the display options are appended to a drawer rather than to menu
   // content, so there is no menu root for the submenu primitives to attach to.

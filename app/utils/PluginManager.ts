@@ -11,6 +11,7 @@ import type {
 import type Integration from "~/models/Integration";
 import type Team from "~/models/Team";
 import type User from "~/models/User";
+import type { CslItem } from "@shared/editor/lib/citations";
 import type { AnyExtensionClass } from "@shared/editor/lib/types";
 import type { LazyComponent } from "~/components/LazyLoad";
 import { useComputed } from "~/hooks/useComputed";
@@ -27,6 +28,7 @@ export enum Hook {
   MentionProvider = "mentionProvider",
   InstanceUrl = "instanceUrl",
   EditorExtension = "editorExtension",
+  CitationProvider = "citationProvider",
 }
 
 /**
@@ -89,6 +91,14 @@ type PluginValueMap = {
    * saves the document. Put nodes in `shared/editor/nodes` instead.
    */
   [Hook.EditorExtension]: AnyExtensionClass;
+  [Hook.CitationProvider]: {
+    /** The name shown with its results, e.g. "Paperpile". */
+    name: string;
+    /** Whether the current user has connected this provider. */
+    isConnected: () => Promise<boolean>;
+    /** Searches the user's references; an empty query lists recent ones. */
+    search: (query: string) => Promise<CslItem[]>;
+  };
 };
 
 export type Plugin<T extends Hook> = {

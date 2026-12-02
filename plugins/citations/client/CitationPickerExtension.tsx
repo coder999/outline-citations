@@ -5,17 +5,31 @@ import { v4 as uuidv4 } from "uuid";
 import Extension from "@shared/editor/lib/Extension";
 import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
 import { isInCode } from "@shared/editor/queries/isInCode";
+import { Hook, PluginManager } from "~/utils/PluginManager";
 import CitationPicker from "./CitationPicker";
 import type { PickerState } from "./CitationPicker";
 import { stubReferences } from "./stubReferences";
 
 /**
- * Stub search until providers arrive in M2.
+ * Searches every connected provider (Paperpile, ...). With none connected,
+ * falls back to a few published references so the feature can be tried.
  *
  * @param query the search text.
  * @returns matching references.
  */
-const searchStub = async (query: string): Promise<CslItem[]> => {
+const search = async (query: string): Promise<CslItem[]> => {
+  const providers = PluginManager.getHooks(Hook.CitationProvider);
+  const connected = (
+    await Promise.all(
+      providers.map(async (p) => ((await p.value.isConnected()) ? p : null))
+    )
+  ).filter(Boolean);
+  if (connected.length) {
+    const results = await Promise.all(
+      connected.map((p) => p!.value.search(query).catch(() => []))
+    );
+    return results.flat();
+  }
   const q = query.toLowerCase();
   return stubReferences.filter((item) =>
     JSON.stringify([item.title, item.author, item.issued, item["citation-key"]])
@@ -122,7 +136,7 @@ export default class CitationPickerExtension extends Extension {
   widget = () => (
     <CitationPicker
       state={this.state}
-      search={searchStub}
+      search={search}
       onDone={this.done}
       onCancel={this.close}
     />

@@ -9,12 +9,37 @@ import {
 } from "@shared/editor/lib/citations";
 import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
 import Logger from "~/utils/Logger";
-import ama from "../shared/csl/american-medical-association.csl?raw";
+import { reaction } from "mobx";
+import {
+  citationStyles,
+  DEFAULT_CITATION_STYLE,
+} from "@shared/editor/lib/citationStyles";
+import { DocumentPreference } from "@shared/types";
+import stores from "~/stores";
 import enUS from "../shared/csl/locales-en-US.xml?raw";
 import { format, loadEngine } from "./engine";
 import type { EngineCite } from "./engine";
 
 const key = new PluginKey<DecorationSet>("citationRender");
+
+// Style files load on demand; only the styles a document uses are fetched.
+const styleFiles = import.meta.glob("../shared/csl/*.csl", {
+  query: "?raw",
+  import: "default",
+});
+
+/**
+ * Loads the XML of a bundled style.
+ *
+ * @param id the CSL style id.
+ * @returns the style XML.
+ */
+async function loadStyle(id: string): Promise<string> {
+  const option =
+    citationStyles.find((style) => style.id === id) ??
+    citationStyles.find((style) => style.id === DEFAULT_CITATION_STYLE)!;
+  return (await styleFiles[`../shared/csl/${option.file}.csl`]()) as string;
+}
 
 type Collected = {
   citations: { pos: number; node: ProsemirrorNode }[];
@@ -43,6 +68,16 @@ export default class CitationRender extends Extension {
     return "citationRender";
   }
 
+  /** The document's chosen style, or the default. */
+  private get styleId(): string {
+    const id = this.editor.props.id;
+    const document = id ? stores.documents.get(id) : undefined;
+    return (
+      document?.getPreference(DocumentPreference.CitationStyle) ??
+      DEFAULT_CITATION_STYLE
+    );
+  }
+
   get plugins() {
     return [
       new Plugin<DecorationSet>({
@@ -60,7 +95,9 @@ export default class CitationRender extends Extension {
 
           const run = async (target: EditorView) => {
             const { citations, bibliographies } = collect(target.state.doc);
+            const styleId = this.styleId;
             const input = JSON.stringify([
+              styleId,
               citations.map((c) => c.node.attrs.items),
               bibliographies.length,
             ]);
@@ -75,7 +112,10 @@ export default class CitationRender extends Extension {
               return;
             }
 
-            const render = await loadEngine();
+            const [render, style] = await Promise.all([
+              loadEngine(),
+              loadStyle(styleId),
+            ]);
             // The doc may have changed while the engine loaded.
             if (target.isDestroyed) {
               return;
@@ -109,7 +149,7 @@ export default class CitationRender extends Extension {
               try {
                 const out = format(
                   render,
-                  ama,
+                  style,
                   enUS,
                   [...items.values()],
                   clusters
@@ -157,13 +197,21 @@ export default class CitationRender extends Extension {
           };
 
           schedule(view);
+          // Re-render when the document's style changes, here or elsewhere.
+          const disposeStyle = reaction(
+            () => this.styleId,
+            () => schedule(view)
+          );
           return {
             update: (target, prev) => {
               if (!prev.doc.eq(target.state.doc)) {
                 schedule(target);
               }
             },
-            destroy: () => clearTimeout(timer),
+            destroy: () => {
+              clearTimeout(timer);
+              disposeStyle();
+            },
           };
         },
       }),

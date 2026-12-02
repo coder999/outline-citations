@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import invariant from "invariant";
 import { capitalize, uniqBy } from "es-toolkit/compat";
 import {
+  BlockQuoteIcon,
   DuplicateIcon,
   StarredIcon,
   PrintIcon,
@@ -44,6 +45,11 @@ import { toast } from "sonner";
 import { showPublicLinkCopiedToast } from "~/components/Sharing/components/toasts";
 import Icon from "@shared/components/Icon";
 import type { NavigationNode } from "@shared/types";
+import type { CitationStyleOption } from "@shared/editor/lib/citationStyles";
+import {
+  citationStyles,
+  DEFAULT_CITATION_STYLE,
+} from "@shared/editor/lib/citationStyles";
 import {
   DocumentPreference,
   ExportContentType,
@@ -1859,6 +1865,45 @@ export const changeHeadingPrefix = createActionWithChildren({
     );
   },
   children: Object.values(HeadingPrefixStyle).map(changeHeadingPrefixFactory),
+});
+
+const activeDocument = ({ activeDocumentId, stores }: ActionContext) =>
+  activeDocumentId ? stores.documents.get(activeDocumentId) : undefined;
+
+const changeCitationStyleFactory = (style: CitationStyleOption) =>
+  createAction({
+    name: style.title,
+    analyticsName: "Change citation style",
+    section: ActiveDocumentSection,
+    selected: (context) =>
+      (activeDocument(context)?.getPreference(
+        DocumentPreference.CitationStyle
+      ) ?? DEFAULT_CITATION_STYLE) === style.id,
+    perform: async (context) => {
+      await activeDocument(context)?.savePreference(
+        DocumentPreference.CitationStyle,
+        style.id
+      );
+    },
+  });
+
+export const changeCitationStyle = createActionWithChildren({
+  name: ({ t }) => t("Citation style"),
+  analyticsName: "Change citation style",
+  section: ActiveDocumentSection,
+  icon: <BlockQuoteIcon />,
+  visible: (context) => {
+    const document = activeDocument(context);
+    // Only offered once the document cites something, or already has a style.
+    return (
+      !!document &&
+      !document.isDeleted &&
+      context.stores.policies.abilities(document.id).update &&
+      (!!document.getPreference(DocumentPreference.CitationStyle) ||
+        JSON.stringify(document.data ?? "").includes('"type":"citation"'))
+    );
+  },
+  children: citationStyles.map(changeCitationStyleFactory),
 });
 
 export const leaveDocument = createAction({

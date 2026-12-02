@@ -86,9 +86,14 @@ function Body({ state, search, onDone, onCancel }: Props) {
 
   React.useEffect(() => {
     let current = true;
-    void search(query).then((found) => current && setResults(found));
+    // Debounced: a provider search can cost several API calls.
+    const timer = setTimeout(
+      () => void search(query).then((found) => current && setResults(found)),
+      query ? 300 : 0
+    );
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [query, search]);
   const selectedIds = new Set(selected.map((item) => item.refId));
