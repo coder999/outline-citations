@@ -1,6 +1,6 @@
 import { Hook, PluginManager } from "~/utils/PluginManager";
 import config from "../plugin.json";
-import CitationMenuExtension from "./CitationMenuExtension";
+import CitationPickerExtension from "./CitationPickerExtension";
 import CitationRender from "./CitationRender";
 
 PluginManager.add([
@@ -12,6 +12,6 @@ PluginManager.add([
   {
     ...config,
     type: Hook.EditorExtension,
-    value: CitationMenuExtension,
+    value: CitationPickerExtension,
   },
 ]);

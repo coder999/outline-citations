@@ -1,0 +1,130 @@
+import { action, observable } from "mobx";
+import { InputRule } from "prosemirror-inputrules";
+import { Plugin, TextSelection } from "prosemirror-state";
+import { v4 as uuidv4 } from "uuid";
+import Extension from "@shared/editor/lib/Extension";
+import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
+import { isInCode } from "@shared/editor/queries/isInCode";
+import CitationPicker from "./CitationPicker";
+import type { PickerState } from "./CitationPicker";
+import { stubReferences } from "./stubReferences";
+
+/**
+ * Stub search until providers arrive in M2.
+ *
+ * @param query the search text.
+ * @returns matching references.
+ */
+const searchStub = async (query: string): Promise<CslItem[]> => {
+  const q = query.toLowerCase();
+  return stubReferences.filter((item) =>
+    JSON.stringify([item.title, item.author, item.issued, item["citation-key"]])
+      .toLowerCase()
+      .includes(q)
+  );
+};
+
+/**
+ * Opens the citation picker on `[@`, and on clicking an existing citation.
+ */
+export default class CitationPickerExtension extends Extension {
+  get name() {
+    return "citation-picker";
+  }
+
+  state: PickerState = observable({
+    open: false,
+    pos: 0,
+    editing: false,
+    initial: [] as CiteItem[],
+    anchor: null as DOMRect | null,
+  });
+
+  private open = action(
+    (pos: number, editing: boolean, initial: CiteItem[]) => {
+      const coords = this.editor.view.coordsAtPos(pos);
+      this.state.anchor = new DOMRect(
+        coords.left,
+        coords.top,
+        0,
+        coords.bottom - coords.top
+      );
+      this.state.pos = pos;
+      this.state.editing = editing;
+      this.state.initial = initial;
+      this.state.open = true;
+    }
+  );
+
+  private close = action(() => {
+    this.state.open = false;
+    this.editor.view.focus();
+  });
+
+  private done = (items: CiteItem[]) => {
+    const { view } = this.editor;
+    const { pos, editing } = this.state;
+    const type = view.state.schema.nodes.citation;
+    let tr = view.state.tr;
+    if (editing) {
+      const node = tr.doc.nodeAt(pos);
+      if (node?.type === type) {
+        tr = items.length
+          ? tr.setNodeMarkup(pos, undefined, { ...node.attrs, items })
+          : tr.delete(pos, pos + node.nodeSize);
+      }
+    } else if (items.length) {
+      const node = type.create({ id: uuidv4(), items });
+      tr = tr.insert(pos, node);
+      tr = tr.setSelection(TextSelection.create(tr.doc, pos + node.nodeSize));
+    }
+    view.dispatch(tr.scrollIntoView());
+    this.close();
+  };
+
+  inputRules = () => [
+    new InputRule(/\[@$/, (state, _match, start, end) => {
+      if (isInCode(state) || !this.editor.view.editable) {
+        return null;
+      }
+      // Remove the typed "[" (the "@" is never inserted) and open the picker
+      // once the view has re-synced, as Suggestion does.
+      setTimeout(() => this.open(start, false, []), 0);
+      return state.tr.delete(start, end);
+    }),
+  ];
+
+  get plugins() {
+    return [
+      new Plugin({
+        // Keep the remembered position valid while others edit the document.
+        appendTransaction: (transactions) => {
+          if (this.state.open) {
+            for (const tr of transactions) {
+              this.state.pos = tr.mapping.map(this.state.pos, -1);
+            }
+          }
+          return null;
+        },
+        props: {
+          handleClickOn: (view, _pos, node, nodePos) => {
+            if (node.type.name !== "citation" || !view.editable) {
+              return false;
+            }
+            this.open(nodePos, true, node.attrs.items as CiteItem[]);
+            return true;
+          },
+        },
+      }),
+    ];
+  }
+
+  widget = () => (
+    <CitationPicker
+      state={this.state}
+      search={searchStub}
+      onDone={this.done}
+      onCancel={this.close}
+    />
+  );
+}

@@ -158,6 +158,9 @@ export default function createCSPMiddleware(options?: CSPOptions) {
             `${ctx.host}/static/`,
             ...(options?.extraScriptSrc ?? []),
             ...(ctx.state.cspScriptSrc as string[]),
+            // Lets the client compile WebAssembly (the citation formatter).
+            // Narrower than 'unsafe-eval': JavaScript eval stays blocked.
+            "'wasm-unsafe-eval'",
             env.DEVELOPMENT_UNSAFE_INLINE_CSP
               ? "'unsafe-inline'"
               : `'nonce-${ctx.state.cspNonce}'`,
