@@ -1,0 +1,164 @@
+# Citations for Outline: build plan
+
+Status: draft for review (2026-12-02). Upstream proposal: [outline/outline#14846](https://github.com/outline/outline/discussions/14846).
+Base: fork of `outline/outline` at v1.13.0, branch `citations`.
+
+## Goal
+
+Write a full academic paper in Outline with:
+
+- inline citations that group and compress (superscript ¹⁻⁵˒⁷, or `(Smith 2024; Jones 2023)`)
+- a generated bibliography
+- a citation style chosen per document, from any of the ~10,000 CSL styles
+- references from Paperpile, Zotero, or online search (Crossref, PubMed)
+- Word export with live citations that Paperpile's or Zotero's Word add-in can keep editing
+
+The design should be mergeable upstream. If upstream declines, it should still be maintainable as a fork.
+
+## Decisions (settled with the owner, 2026-12-02)
+
+| Area | Decision |
+| --- | --- |
+| Audience | Mergeable structure: providers as plugins, per-user auth, tests |
+| v1 scope | Citing, grouped superscripts, **bibliography (required)**, per-document style, Word export, Paperpile, Zotero, online search. **No footnote styles** (needs #2582). |
+| Editor integration | New generic client plugin hook `EditorExtension`. Citations live in `plugins/citations`; Paperpile and Zotero are providers. |
+| Provider auth | Each user connects through the provider's sign-in (Paperpile: OAuth 2.0 PKCE; Zotero: OAuth 1.0a). Pasted API key is the fallback. |
+| Reference data | Snapshot stored in the document (CSL-JSON per item). "Update from library" refreshes it. Deduplicate by DOI, then PMID. |
+| Online search | Crossref and PubMed, queried server-side, no account needed. Optional "also save to my Paperpile/Zotero". |
+| Collaborators without a provider | See, move and delete citations, change style, and cite from online search. Library search needs a connected account. |
+| Styles | Per document, plus a workspace default. Built-in shortlist, and "search all styles" fetched on demand from the CSL repo and cached. |
+| Insert UX | Type `[@`, the `/cite` block-menu item, a toolbar button, and a keyboard shortcut |
+| Bibliography | Movable block, auto-inserted at the end on first citation, always regenerated, never hand-edited |
+| Word export | Export dialog: Paperpile fields, Zotero fields, or plain formatted. Preselects the majority source. Formatted text is written into each field so the file reads correctly before any refresh. |
+| Test environment | Separate instance `outline-dev.windomlane.org` on nexus behind the existing Access app, using a copy of data. Production upgrade (1.10 → 1.13) is separate. |
+| Pacing | Milestones below, each ending in something usable on the test instance and an owner check-in. |
+
+## Architecture
+
+### Formatting engine: Hayagriva
+
+- [Hayagriva](https://github.com/typst/hayagriva) (Apache-2.0, maintained by Typst) reads standard CSL styles.
+- Chosen over citeproc-js, which is CPAL/AGPL. Compared on 12 real papers, AMA, JACC and APA output was identical to citeproc-js. Chicago author-date showed 3 title-case bugs, to be reported upstream.
+- One WASM build, `packages/csl-wasm`, a thin `wasm-bindgen` wrapper:
+  - **In:** CSL-JSON items, CSL style XML, locale XML, and an ordered list of citation clusters.
+  - **Out:** rendered cluster strings plus bibliography entries, as structured runs (text, italic, bold, superscript, link) so the editor and the `.docx` writer can apply formatting.
+- The same module runs in the browser (live rendering) and on the server (export, following the server-side WASM pattern in `server/models/helpers/HTMLHelper.ts`).
+- CSL-JSON → Hayagriva mapping happens in the Rust wrapper. Persons stay structured (family, given, suffix, particles) because the trial showed string names get mangled.
+
+### Editor
+
+- **`citation` node.** Inline atom, modeled on `shared/editor/nodes/Mention.tsx`.
+  - attrs: `{ id, items: [{ refId, locator?, prefix?, suffix? }] }`
+  - Rendered by a React NodeView that reads output from a document-level render cache.
+- **`bibliography` node.** Block atom, at most one per document, movable, no editable content.
+- **Reference store.** Document-level map `refId → { csl, source: "paperpile"|"zotero"|"crossref"|"pubmed", sourceId, doi?, pmid? }`.
+  - Proposed storage: a new `Document.citations` JSONB column holding references and their snapshots, so the ProseMirror JSON stays small and collaboration-safe.
+  - Updates go through an API endpoint and are broadcast like other document fields.
+  - Open point for maintainers: they may prefer storing this on a hidden doc-level node instead. Decide before M1 if they answer.
+- **Rendering.** A ProseMirror plugin collects clusters in document order and calls the WASM engine, debounced. It writes results to a decoration-backed cache consumed by both node views. Numbering follows first appearance, as the CSL style dictates.
+- **Markdown.** Pandoc syntax `[@key1; @key2, p. 4]`. A `rulePlugins` markdown-it rule is registered before `link` and must not clash with mention syntax `@[Label](mention://…)`. The bibliography serializes to a fenced marker plus rendered text, so plain-markdown readers still see references. Keys are stable citekeys (`Edelman2020-nf` style), generated when absent.
+- **Insert UX.**
+  - A `CitationMenu` suggestion extension (pattern: `app/editor/extensions/MentionMenu.tsx`) with trigger `[@`. It must suppress the plain `@` mention menu on the same keystroke.
+  - A `/cite` entry in `app/editor/menus/block.tsx`.
+  - A toolbar button and a shortcut (proposal: `Mod-Shift-C`, checked against existing bindings).
+  - Popup tabs: My library (Paperpile/Zotero, if connected) and Online (Crossref/PubMed).
+  - Multi-select builds one cluster.
+  - Click an existing citation to edit: reorder, remove, page locator.
+
+### Plugin hook (upstream-friendly)
+
+- Add a client `Hook.EditorExtension` in `app/utils/PluginManager.ts`. It lets a plugin contribute extension classes, which are merged into the app editor's list (`app/editor/extensions/index.ts`).
+- Server-side schema registration via a matching server hook, so `server/editor/index.ts` and collaboration (`ProsemirrorHelper.toYDoc`) know the nodes.
+- This is the smallest generic change. It is useful beyond citations, and can be upstreamed as its own PR before the citation PR.
+
+### Providers
+
+- `plugins/citations` owns the nodes, menu, rendering, styles and export.
+- Providers implement one interface:
+  - `search(query)`
+  - `getItems(ids)`
+  - `toCSL(item)`
+  - optional `save(csl)`
+- Provider plugins:
+  - `plugins/paperpile`: OAuth (`/.well-known/oauth-authorization-server`, PKCE S256, dynamic client registration). Tokens are stored in `IntegrationAuthentication`, following `plugins/linear/server/api/linear.ts`. Uses REST `/v1/search`, `/v1/references`, `/v1/references/save`. Rate limit is 200/min per user; the client debounces.
+  - `plugins/zotero`: OAuth 1.0a (zotero.org), or an API key. Uses the Web API v3 (`/users/{id}/items?q=`, `format=csljson`). Requires the library synced to zotero.org.
+  - Online search is server-side in `plugins/citations`:
+    - Crossref `api.crossref.org/works`, with the polite-pool contact read from an env var and nothing hard-coded
+    - PubMed E-utilities `esearch` plus `esummary`
+    - Results are converted to CSL-JSON.
+- `IntegrationService` gains `Paperpile` and `Zotero` (`shared/types/integrations.ts`).
+
+### Styles
+
+- **Setting.** `DocumentPreference.CitationStyle` in `shared/types/user.ts`. Same path as `headingPrefix`:
+  - zod schema in `server/routes/api/documents/schema.ts`
+  - `documentUpdater` merge
+  - `app/models/Document.ts` get/set
+  - menu action in `app/actions/definitions/documents.tsx` and `app/menus/DocumentMenu.tsx`
+- **Team default.** Stored in team preferences.
+- **Shortlist** (bundled `.csl`, CC BY-SA 3.0, attributed): AMA, JAMA, NEJM, JACC, Circulation, Vancouver, APA 7, Chicago author-date, Harvard, IEEE, Nature.
+- **"Search all styles."** The server fetches from the CSL `styles` repo on demand. Dependent styles are resolved to their parent. Results are cached in the DB.
+
+### Word export (`.docx`)
+
+- **New `FileOperationFormat.Docx`**, single-document export via the `Accept` branch in `server/routes/api/documents/documents.ts`. Collection export can come later.
+- **Writer.** A small OOXML writer for paragraphs, headings, lists, emphasis, links, tables, and images later. No dependency unless one proves necessary; `docx` (MIT) is the fallback.
+- **Citation fields.** Word complex fields (`begin` with `fldLock`, `instrText`, `separate`, result runs, `end`). Result runs carry Hayagriva's formatted text.
+  - **Paperpile:** `ADDIN paperpile_citation <clusterId>…</clusterId><metadata><citation><id>…</id>…</metadata><data>base64(zlib(JSON items))</data>`.
+    - Items use the add-in's schema: `pubtype: PP_ARTICLE`, `author[{first,last,initials,formatted}]`, `journal`, `journalfull`, `published{year,month,day}`, `citekey`, plus `source_id` when known.
+    - Items are built from scratch. Never copy an add-in-written `_id`, `_citeMd5` or `ownerEmail`.
+    - Bibliography field: `ADDIN paperpile_bibliography <pp-bibliography>…</pp-bibliography>`.
+    - Style docVars go in `settings.xml`: `paperpile-styleId`, `paperpile-styleFile`, `paperpile-styleLocale`, `paperpile-doc-id`.
+    - **Verified 2026-12-02** in desktop Word, Paperpile add-in 0.10.2. A citation built from scratch rendered on refresh and on style change. Re-encoded add-in-written items rendered on style change.
+  - **Zotero:** `ADDIN ZOTERO_ITEM CSL_CITATION {json}` plus `ADDIN ZOTERO_BIBL {json} CSL_BIBLIOGRAPHY`, with the documented CSL-JSON payload. Must be verified in Word with the Zotero plugin before M3 sign-off.
+  - **Plain:** formatted text only.
+- **Mapping risk.** Paperpile's field format is undocumented and could change. Golden-file tests pin it, and a doc-level "format version" lets the writer adapt.
+
+## Milestones
+
+Estimates are rough agent-hours. Each milestone ends on the test instance with an owner check-in.
+
+| # | Delivers | Est. |
+| --- | --- | --- |
+| M0 | Test instance `outline-dev.windomlane.org` running the fork with copied data; WASM build pipeline for `packages/csl-wasm` (CI or remote build if local Rust is blocked); `EditorExtension` hook | 8–12 h |
+| M1 | `citation` and `bibliography` nodes, reference store, live Hayagriva rendering in AMA, markdown round-trip, `[@` with a stub provider (fixture data) | 16–22 h |
+| M2 | Per-document style plus team default, style shortlist and search-all, Paperpile provider (OAuth plus key fallback), `/cite`, toolbar button, shortcut, edit popover, "Update from library" | 14–20 h |
+| M3 | `.docx` export: document body plus Paperpile, Zotero and plain citation modes, export dialog; verified in desktop Word with both add-ins | 12–16 h |
+| M4 | Zotero provider, Crossref/PubMed online search with save-to-library, DOI/PMID dedupe, polish, upstream-ready tests, docs | 14–20 h |
+
+Upstream sequencing, if #14846 gets a positive answer:
+
+1. the `EditorExtension` hook PR
+2. the citations core PR
+3. the provider PRs
+
+## Testing
+
+- **Vitest, next to code.**
+  - Node and schema tests modeled on `shared/editor/nodes/Mention.test.ts`.
+  - Markdown rule tests in `shared/editor/rules/`.
+  - Server API and integration tests with msw mocks for Paperpile, Zotero, Crossref and PubMed.
+- **Engine golden tests.** Fixed CSL-JSON fixtures × {AMA, JACC, APA, Chicago} → expected strings.
+  - Fixtures are published papers only: DOIs plus synthetic library ids.
+  - Must cover:
+    - `1–5,7` compression
+    - 20+ authors
+    - particles (`van`, `de`, `von`)
+    - a `Jr` suffix
+    - online-first papers without pages
+    - a group author
+    - same-author, same-year disambiguation (`2024a/b`)
+- **`.docx` golden tests.** Unzip the output and assert the field code structure. The files must open in LibreOffice headless (smoke test). Manual sign-off in desktop Word with each add-in.
+- **Privacy rule (public repo).** No real library exports and no add-in-written `.docx` blobs: they embed owner name and email.
+
+## Risks and open questions
+
+| Risk | Mitigation |
+| --- | --- |
+| Upstream declines or wants a different shape | The hook-first design keeps the fork small. Re-plan after any maintainer reply. |
+| Hayagriva CSL gaps (title case seen in Chicago) | Golden tests; fix upstream in Hayagriva; per-style workarounds if needed |
+| Rust/WASM toolchain on nexus | Build in GitHub Actions, or offload to ryzen; commit the built `.wasm` artifact with a version |
+| Paperpile API is beta, and OAuth may be gated | API-key fallback; provider interface isolates it |
+| Paperpile Word field format undocumented | Golden tests plus a version field; re-verify on add-in updates |
+| WASM size and the PWA cache | Lazy-load the engine only for documents with citations; add a `.wasm` precache rule in `vite.config.mts` |
+| Collaboration correctness of the reference store | Prefer server-authoritative store with broadcast; tests with two Yjs clients |
