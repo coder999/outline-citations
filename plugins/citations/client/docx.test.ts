@@ -1,7 +1,12 @@
 // @vitest-isolate true
 import { strFromU8, unzipSync, unzlibSync } from "fflate";
 import type { CiteItem } from "@shared/editor/lib/citations";
-import { buildDocx, CitationFieldMode, toPaperpileItem } from "./docx";
+import {
+  buildDocx,
+  CitationFieldMode,
+  paperpileStyle,
+  toPaperpileItem,
+} from "./docx";
 import type * as Engine from "./engine";
 
 vi.mock("./loadStyle", () => ({ loadStyle: async () => "<style/>" }));
@@ -279,5 +284,15 @@ describe("buildDocx", () => {
         formatted: "Van Mieghem NM",
       },
     ]);
+  });
+});
+
+describe("paperpileStyle", () => {
+  it("uses Paperpile's ids for curated styles and CSL ids otherwise", () => {
+    expect(paperpileStyle("apa")["paperpile-styleId"]).toBe("pp-apa7");
+    expect(paperpileStyle("american-medical-association")).toEqual({
+      "paperpile-styleId": "american-medical-association",
+      "paperpile-styleFile": "american-medical-association.csl",
+    });
   });
 });

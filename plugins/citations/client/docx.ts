@@ -214,6 +214,42 @@ const zoteroUri = (item: CiteItem) => {
   return match ? [`http://zotero.org/users/${match[1]}/items/${match[2]}`] : [];
 };
 
+/**
+ * Paperpile's own ids for the styles it curates; every other style keeps its
+ * CSL repository id. From Paperpile's style catalog (csl-data.json in the
+ * desktop app's data folder), read 2026-12-02. Note pp-apa is APA 6th.
+ */
+const paperpileCurated: Record<string, [id: string, file: string]> = {
+  apa: ["pp-apa7", "apa-7th-edition"],
+  "chicago-author-date": ["pp-chicago-author-date", "chicago-author-date"],
+  "chicago-notes-bibliography": [
+    "pp-chicago-fullnote-bibliography",
+    "chicago-fullnote-bibliography",
+  ],
+  "harvard-cite-them-right": ["pp-harvard-cite-them-right", "harvard1"],
+  ieee: ["pp-ieee", "ieee"],
+  "modern-language-association": [
+    "pp-mla9",
+    "modern-language-association-9th-edition",
+  ],
+};
+
+/**
+ * The style settings Paperpile's Word add-in reads.
+ *
+ * @param styleId the CSL style id.
+ * @returns the paperpile-styleId and paperpile-styleFile document variables.
+ */
+export function paperpileStyle(styleId: string) {
+  // ponytail: a dependent style (e.g. jama) gets its own file name, where
+  // Paperpile lists its parent's; the add-in looks styles up by id.
+  const [id, file] = paperpileCurated[styleId] ?? [styleId, styleId];
+  return {
+    "paperpile-styleFile": `${file}.csl`,
+    "paperpile-styleId": id,
+  };
+}
+
 /** Field writers for one export mode. */
 type FieldWriter = {
   citation: (items: CiteItem[], runs: Run[]) => string;
@@ -248,9 +284,6 @@ function fieldWriter(options: Options): FieldWriter {
           instr:
             "ADDIN paperpile_bibliography <pp-bibliography><first-reference-indices><formatting>1</formatting><space-after>1</space-after></first-reference-indices></pp-bibliography> \\* MERGEFORMAT",
         }),
-        // ponytail: the style id scheme ("pp-" + CSL id) matches the one real
-        // file seen (pp-chicago-author-date); if the add-in does not know the
-        // id it asks for a style on first refresh.
         docVars: () => ({
           "paperpile-clusterType": "normal",
           "paperpile-doc-id": randomId(
@@ -259,8 +292,7 @@ function fieldWriter(options: Options): FieldWriter {
           ),
           "paperpile-doc-name": options.title.slice(0, 200) || "Document",
           "paperpile-includeDoi": "false",
-          "paperpile-styleFile": `${options.styleId}.csl`,
-          "paperpile-styleId": `pp-${options.styleId}`,
+          ...paperpileStyle(options.styleId),
           "paperpile-styleLabel": options.styleTitle,
           "paperpile-styleLocale": "en-US",
         }),

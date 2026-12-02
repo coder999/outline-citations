@@ -110,6 +110,7 @@ The design should be mergeable upstream. If upstream declines, it should still b
     - Items are built from scratch. Never copy an add-in-written `_id`, `_citeMd5` or `ownerEmail`.
     - Bibliography field: `ADDIN paperpile_bibliography <pp-bibliography>…</pp-bibliography>`.
     - Style docVars go in `settings.xml`: `paperpile-styleId`, `paperpile-styleFile`, `paperpile-styleLocale`, `paperpile-doc-id`.
+    - Paperpile's style ids: 12 curated styles have their own `pp-` id (`pp-apa` is APA 6th, `pp-apa7` is 7th); every other style keeps its CSL repository id, e.g. `american-medical-association`. Read 2026-12-02 from the catalog its desktop app caches (`%APPDATA%\Paperpile\csl\csl-data.json`, 11,669 styles). An unknown id makes the add-in say "could not retrieve the style"; no style at all falls back to Chicago without saying so. The mapping is `paperpileStyle()` in `docx.ts`.
     - **Verified 2026-12-02** in desktop Word, Paperpile add-in 0.10.2. A citation built from scratch rendered on refresh and on style change. Re-encoded add-in-written items rendered on style change.
   - **Zotero:** `ADDIN ZOTERO_ITEM CSL_CITATION {json}` plus `ADDIN ZOTERO_BIBL {json} CSL_BIBLIOGRAPHY`, with the documented CSL-JSON payload. Must be verified in Word with the Zotero plugin before M3 sign-off.
   - **Plain:** formatted text only.

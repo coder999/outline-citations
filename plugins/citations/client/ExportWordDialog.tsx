@@ -113,6 +113,13 @@ function ExportWordDialog({ document, onDone }: Props) {
         {t("How should citations be written into the Word document?")}
       </Text>
       <FileFormatSelector formats={formats} value={mode} onChange={setMode} />
+      {mode === CitationFieldMode.Zotero && (
+        <Text as="p" type="tertiary" size="small">
+          {t(
+            "Zotero’s Word plugin works only while the Zotero desktop app is open.",
+          )}
+        </Text>
+      )}
       <Flex justify="flex-end">
         <Button onClick={handleExport} disabled={busy}>
           {busy ? `${t("Exporting")}…` : t("Export")}
