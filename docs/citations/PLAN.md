@@ -21,7 +21,7 @@ The design should be mergeable upstream. If upstream declines, it should still b
 | --- | --- |
 | Audience | Mergeable structure: providers as plugins, per-user auth, tests |
 | v1 scope | Citing, grouped superscripts, **bibliography (required)**, per-document style, Word export, Paperpile, Zotero, online search. **No footnote styles** (needs #2582). |
-| Editor integration | New generic client plugin hook `EditorExtension`. Citations live in `plugins/citations`; Paperpile and Zotero are providers. |
+| Editor integration | `citation` and `bibliography` nodes in the core shared schema (like Mention); a new client-only plugin hook `EditorExtension` for the UI. Citations UI lives in `plugins/citations`; Paperpile and Zotero are providers. Revised in M0, see below. |
 | Provider auth | Each user connects through the provider's sign-in (Paperpile: OAuth 2.0 PKCE; Zotero: OAuth 1.0a). Pasted API key is the fallback. |
 | Reference data | Snapshot stored in the document (CSL-JSON per item). "Update from library" refreshes it. Deduplicate by DOI, then PMID. |
 | Online search | Crossref and PubMed, queried server-side, no account needed. Optional "also save to my Paperpile/Zotero". |
@@ -67,9 +67,9 @@ The design should be mergeable upstream. If upstream declines, it should still b
 
 ### Plugin hook (upstream-friendly)
 
-- Add a client `Hook.EditorExtension` in `app/utils/PluginManager.ts`. It lets a plugin contribute extension classes, which are merged into the app editor's list (`app/editor/extensions/index.ts`).
-- Server-side schema registration via a matching server hook, so `server/editor/index.ts` and collaboration (`ProsemirrorHelper.toYDoc`) know the nodes.
-- This is the smallest generic change. It is useful beyond citations, and can be upstreamed as its own PR before the citation PR.
+- Client `Hook.EditorExtension` in `app/utils/PluginManager.ts` (done in M0, 73983fbdf). Plugins contribute client-only extensions (menus, keymaps, decorations); the document editor waits for plugin modules before mounting.
+- **Revised in M0: nodes do NOT come through a hook.** The schema is built at module load from `shared/editor/nodes` in at least four places (`server/editor/index.ts`, `app/models/helpers/ProsemirrorHelper.ts`, `shared/editor/lib/ChangesetHelper.ts`, the editors), while client plugins load asynchronously. A plugin-only node would be missing from the server schema and dropped on save. So `citation` and `bibliography` go in the core shared schema, the same way Mention is core and its providers are plugins. No server hook is needed.
+- The hook is a small generic change, useful beyond citations, and can be upstreamed as its own PR.
 
 ### Providers
 
