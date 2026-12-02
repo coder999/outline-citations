@@ -15,6 +15,7 @@ import { getBaseDomain } from "@shared/utils/domains";
 import { TeamValidation } from "@shared/validations";
 import { AvatarVariant } from "~/components/Avatar/Avatar";
 import Button from "~/components/Button";
+import CitationStyleDialog from "~/components/CitationStyleDialog";
 import ButtonLink from "~/components/ButtonLink";
 import DefaultCollectionInputSelect from "~/components/DefaultCollectionInputSelect";
 import Heading from "~/components/Heading";
@@ -29,6 +30,7 @@ import useCurrentUser from "~/hooks/useCurrentUser";
 import usePolicy from "~/hooks/usePolicy";
 import useStores from "~/hooks/useStores";
 import type Team from "~/models/Team";
+import { citationStyleTitle } from "~/utils/citationStyles";
 import isCloudHosted from "~/utils/isCloudHosted";
 import TeamDelete from "../TeamDelete";
 import ImageInput from "./components/ImageInput";
@@ -408,6 +410,38 @@ function Details() {
                 label={t("Table of contents position")}
                 labelHidden
               />
+            </SettingRow>
+            <SettingRow
+              label={t("Citation style")}
+              name="citationStyle"
+              description={t(
+                "How citations and bibliographies are formatted in documents that have not chosen a style."
+              )}
+            >
+              <Button
+                neutral
+                onClick={() => {
+                  const current = String(
+                    team.getPreference(TeamPreference.CitationStyle)
+                  );
+                  dialogs.openModal({
+                    title: t("Citation style"),
+                    content: (
+                      <CitationStyleDialog
+                        current={current}
+                        onSelect={(id) => {
+                          dialogs.closeAllModals();
+                          void savePreference(TeamPreference.CitationStyle, id);
+                        }}
+                      />
+                    ),
+                  });
+                }}
+              >
+                {citationStyleTitle(
+                  String(team.getPreference(TeamPreference.CitationStyle))
+                )}
+              </Button>
             </SettingRow>
           </SettingsSection>
 

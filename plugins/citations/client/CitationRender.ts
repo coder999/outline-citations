@@ -14,8 +14,11 @@ import {
   citationStyles,
   DEFAULT_CITATION_STYLE,
 } from "@shared/editor/lib/citationStyles";
-import { DocumentPreference } from "@shared/types";
 import stores from "~/stores";
+import {
+  effectiveCitationStyle,
+  fetchCitationStyle,
+} from "~/utils/citationStyles";
 import enUS from "../shared/csl/locales-en-US.xml?raw";
 import { format, loadEngine } from "./engine";
 import type { EngineCite } from "./engine";
@@ -29,16 +32,25 @@ const styleFiles = import.meta.glob("../shared/csl/*.csl", {
 });
 
 /**
- * Loads the XML of a bundled style.
+ * Loads a style's XML: bundled styles from the build, any other style from
+ * the CSL repository through the server, else the default.
  *
  * @param id the CSL style id.
  * @returns the style XML.
  */
 async function loadStyle(id: string): Promise<string> {
-  const option =
-    citationStyles.find((style) => style.id === id) ??
-    citationStyles.find((style) => style.id === DEFAULT_CITATION_STYLE)!;
-  return (await styleFiles[`../shared/csl/${option.file}.csl`]()) as string;
+  const bundled = (styleId: string) => {
+    const option = citationStyles.find((style) => style.id === styleId);
+    return option
+      ? (styleFiles[`../shared/csl/${option.file}.csl`]() as Promise<string>)
+      : undefined;
+  };
+  try {
+    return await (bundled(id) ?? fetchCitationStyle(id));
+  } catch (err) {
+    Logger.warn("Citation style unavailable", { id, err });
+    return bundled(DEFAULT_CITATION_STYLE)!;
+  }
 }
 
 type Collected = {
@@ -68,13 +80,12 @@ export default class CitationRender extends Extension {
     return "citationRender";
   }
 
-  /** The document's chosen style, or the default. */
+  /** The document's chosen style, else the workspace's. */
   private get styleId(): string {
     const id = this.editor.props.id;
-    const document = id ? stores.documents.get(id) : undefined;
-    return (
-      document?.getPreference(DocumentPreference.CitationStyle) ??
-      DEFAULT_CITATION_STYLE
+    return effectiveCitationStyle(
+      id ? stores.documents.get(id) : undefined,
+      stores.auth.team
     );
   }
 

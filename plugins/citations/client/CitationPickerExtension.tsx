@@ -97,13 +97,13 @@ export default class CitationPickerExtension extends Extension {
     this.close();
   };
 
-  /** Opens the picker at the cursor: `/cite` in the block menu. */
+  /** Opens the picker after the selection: `/cite` and the toolbar button. */
   commands() {
     return {
       cite: () => (state: EditorState) => {
         // Deferred so the block menu finishes removing "/cite" first.
         setTimeout(
-          () => this.open(this.editor.view.state.selection.from, false, []),
+          () => this.open(this.editor.view.state.selection.to, false, []),
           0
         );
         return !!state;
@@ -117,7 +117,7 @@ export default class CitationPickerExtension extends Extension {
         if (isInCode(state)) {
           return false;
         }
-        this.open(state.selection.from, false, []);
+        this.open(state.selection.to, false, []);
         return true;
       },
     };

@@ -1,4 +1,5 @@
 import {
+  AcademicCapIcon,
   BlockQuoteIcon,
   BulletedListIcon,
   CodeIcon,
@@ -170,7 +171,7 @@ export default function blockMenuItems(
       // Offered only when a citations plugin registers the "cite" command.
       name: "cite",
       title: t("Citation"),
-      icon: <BlockQuoteIcon />,
+      icon: <AcademicCapIcon />,
       shortcut: `${metaDisplay} ${altDisplay} C`,
       keywords: "cite reference paperpile zotero footnote source",
     },

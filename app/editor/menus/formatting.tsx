@@ -1,4 +1,5 @@
 import {
+  AcademicCapIcon,
   BoldIcon,
   CodeIcon,
   Heading1Icon,
@@ -489,6 +490,15 @@ export default function formattingMenuItems(ctx: SelectionContext): MenuItem[] {
         { resolved: false },
         { exact: true }
       ),
+    },
+    {
+      // Offered only when a citations plugin registers the "cite" command.
+      name: "cite",
+      group: MenuItemGroup.inline,
+      tooltip: t("Cite"),
+      shortcut: `${metaDisplay}+⌥+C`,
+      icon: <AcademicCapIcon />,
+      visible: canFormat,
     },
     {
       name: "separator",

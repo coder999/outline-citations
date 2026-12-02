@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import invariant from "invariant";
 import { capitalize, uniqBy } from "es-toolkit/compat";
 import {
-  BlockQuoteIcon,
+  AcademicCapIcon,
   DuplicateIcon,
   StarredIcon,
   PrintIcon,
@@ -45,11 +45,12 @@ import { toast } from "sonner";
 import { showPublicLinkCopiedToast } from "~/components/Sharing/components/toasts";
 import Icon from "@shared/components/Icon";
 import type { NavigationNode } from "@shared/types";
-import type { CitationStyleOption } from "@shared/editor/lib/citationStyles";
+import { citationStyles } from "@shared/editor/lib/citationStyles";
+import CitationStyleDialog from "~/components/CitationStyleDialog";
 import {
-  citationStyles,
-  DEFAULT_CITATION_STYLE,
-} from "@shared/editor/lib/citationStyles";
+  citationStyleTitle,
+  effectiveCitationStyle,
+} from "~/utils/citationStyles";
 import {
   DocumentPreference,
   ExportContentType,
@@ -1870,28 +1871,51 @@ export const changeHeadingPrefix = createActionWithChildren({
 const activeDocument = ({ activeDocumentId, stores }: ActionContext) =>
   activeDocumentId ? stores.documents.get(activeDocumentId) : undefined;
 
-const changeCitationStyleFactory = (style: CitationStyleOption) =>
+const setCitationStyle = (context: ActionContext, id: string) =>
+  activeDocument(context)?.savePreference(DocumentPreference.CitationStyle, id);
+
+const changeCitationStyleFactory = (style: { id: string; title: string }) =>
   createAction({
     name: style.title,
     analyticsName: "Change citation style",
     section: ActiveDocumentSection,
     selected: (context) =>
-      (activeDocument(context)?.getPreference(
-        DocumentPreference.CitationStyle
-      ) ?? DEFAULT_CITATION_STYLE) === style.id,
-    perform: async (context) => {
-      await activeDocument(context)?.savePreference(
-        DocumentPreference.CitationStyle,
-        style.id
-      );
-    },
+      effectiveCitationStyle(
+        activeDocument(context),
+        context.stores.auth.team
+      ) === style.id,
+    perform: (context) => setCitationStyle(context, style.id),
   });
+
+const searchCitationStyles = createAction({
+  name: ({ t }) => `${t("More styles")}…`,
+  analyticsName: "Search citation styles",
+  section: ActiveDocumentSection,
+  perform: (context) => {
+    const { stores, t } = context;
+    stores.dialogs.openModal({
+      title: t("Citation style"),
+      content: (
+        <CitationStyleDialog
+          current={effectiveCitationStyle(
+            activeDocument(context),
+            stores.auth.team
+          )}
+          onSelect={(id) => {
+            stores.dialogs.closeAllModals();
+            void setCitationStyle(context, id);
+          }}
+        />
+      ),
+    });
+  },
+});
 
 export const changeCitationStyle = createActionWithChildren({
   name: ({ t }) => t("Citation style"),
   analyticsName: "Change citation style",
   section: ActiveDocumentSection,
-  icon: <BlockQuoteIcon />,
+  icon: <AcademicCapIcon />,
   visible: (context) => {
     const document = activeDocument(context);
     // Only offered once the document cites something, or already has a style.
@@ -1903,7 +1927,21 @@ export const changeCitationStyle = createActionWithChildren({
         JSON.stringify(document.data ?? "").includes('"type":"citation"'))
     );
   },
-  children: citationStyles.map(changeCitationStyleFactory),
+  children: (context) => {
+    const current = effectiveCitationStyle(
+      activeDocument(context),
+      context.stores.auth.team
+    );
+    // A style chosen from the repository is listed too, so it shows as checked.
+    const extra = citationStyles.some((style) => style.id === current)
+      ? []
+      : [{ id: current, title: citationStyleTitle(current) }];
+    return [
+      ...[...citationStyles, ...extra].map(changeCitationStyleFactory),
+      ActionSeparator,
+      searchCitationStyles,
+    ];
+  },
 });
 
 export const leaveDocument = createAction({

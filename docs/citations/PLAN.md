@@ -60,7 +60,7 @@ The design should be mergeable upstream. If upstream declines, it should still b
 - **Insert UX.**
   - A `CitationMenu` suggestion extension (pattern: `app/editor/extensions/MentionMenu.tsx`) with trigger `[@`. It must suppress the plain `@` mention menu on the same keystroke.
   - A `/cite` entry in `app/editor/menus/block.tsx`.
-  - A toolbar button and a shortcut (proposal: `Mod-Shift-C`, checked against existing bindings).
+  - A Cite button in the selection toolbar and the shortcut `Mod-Alt-C` (built in M2; `Mod-Shift-C` was not used).
   - Popup tabs: My library (Paperpile/Zotero, if connected) and Online (Crossref/PubMed).
   - Multi-select builds one cluster.
   - Click an existing citation to edit: reorder, remove, page locator.
@@ -97,7 +97,7 @@ The design should be mergeable upstream. If upstream declines, it should still b
   - menu action in `app/actions/definitions/documents.tsx` and `app/menus/DocumentMenu.tsx`
 - **Team default.** Stored in team preferences.
 - **Shortlist** (bundled `.csl`, CC BY-SA 3.0, attributed): AMA, JAMA, NEJM, JACC, Circulation, Vancouver, APA 7, Chicago author-date, Harvard, IEEE, Nature.
-- **"Search all styles."** The server fetches from the CSL `styles` repo on demand. Dependent styles are resolved to their parent. Results are cached in the DB.
+- **"Search all styles."** The server searches the Zotero style index (`styles-files/styles.json`, ~10,900 styles, held in memory for a day) and fetches a chosen style from `zotero.org/styles/<id>`. A dependent style is swapped for its independent parent, keeping its own title. Fetched styles are cached in Redis for 30 days, not the DB. Only the en-US locale is bundled, so a style whose default locale is another language still renders in English.
 
 ### Word export (`.docx`)
 
@@ -158,7 +158,7 @@ Upstream sequencing, if #14846 gets a positive answer:
 | Upstream declines or wants a different shape | The hook-first design keeps the fork small. Re-plan after any maintainer reply. |
 | Hayagriva CSL gaps (title case seen in Chicago) | Golden tests; fix upstream in Hayagriva; per-style workarounds if needed |
 | Rust/WASM toolchain on nexus | Build in GitHub Actions, or offload to ryzen; commit the built `.wasm` artifact with a version |
-| Paperpile API is beta, and OAuth may be gated | API-key fallback; provider interface isolates it |
+| Paperpile API is beta, and OAuth may be gated | API-key fallback; provider interface isolates it. Checked 2026-12-02: `api.paperpile.com` offers OAuth with dynamic registration and PKCE, but its protected-resource metadata names only `mcp.paperpile.com`, and it has no refresh-token grant. Whether those tokens work on the REST API is unverified. |
 | Paperpile Word field format undocumented | Golden tests plus a version field; re-verify on add-in updates |
 | WASM size and the PWA cache | Lazy-load the engine only for documents with citations; add a `.wasm` precache rule in `vite.config.mts` |
 | Collaboration correctness of the reference store | Prefer server-authoritative store with broadcast; tests with two Yjs clients |

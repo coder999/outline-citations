@@ -13,6 +13,7 @@ import {
   CommentingAccess,
   NotificationBadgeType,
 } from "./types";
+import { DEFAULT_CITATION_STYLE } from "./editor/lib/citationStyles";
 
 export const MAX_AVATAR_DISPLAY = 6;
 
@@ -108,6 +109,7 @@ export const TeamPreferenceDefaults: TeamPreferences = {
   [TeamPreference.DisabledEmbeds]: [],
   [TeamPreference.PersonalDocs]: true,
   [TeamPreference.DefaultShareExpiryDays]: 0,
+  [TeamPreference.CitationStyle]: DEFAULT_CITATION_STYLE,
 };
 
 export const DocumentPreferenceDefaults: DocumentPreferences = {

@@ -89,6 +89,11 @@ export const TeamsUpdateSchema = BaseSchema.extend({
               error: "must be one of the available expiry periods",
             }
           ),
+        /** The CSL style for documents that have not chosen one. */
+        [TeamPreference.CitationStyle]: z
+          .string()
+          .max(255)
+          .regex(/^[a-z0-9-]+$/),
       })
       .partial()
       .optional(),
