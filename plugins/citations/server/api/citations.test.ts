@@ -1,0 +1,123 @@
+import { http, HttpResponse } from "msw";
+import { buildUser } from "@server/test/factories";
+import { server as msw } from "@server/test/msw";
+import { getTestServer } from "@server/test/support";
+
+const server = getTestServer();
+const CROSSREF = "https://api.crossref.org/works";
+const EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
+
+const work = (doi: string, title: string) => ({
+  DOI: doi,
+  type: "journal-article",
+  title: [title],
+  author: [{ given: "Jane", family: "Doe" }],
+  "container-title": ["Synthetic Journal"],
+  issued: { "date-parts": [[2020]] },
+});
+
+const summary = (uid: string, title: string, doi?: string) => ({
+  uid,
+  title,
+  authors: [{ name: "Doe J", authtype: "Author" }],
+  fulljournalname: "Synthetic Journal",
+  pubdate: "2020",
+  articleids: doi ? [{ idtype: "doi", value: doi }] : [],
+});
+
+/** PubMed finds papers 1 and 2; Crossref finds 1 (same DOI) and 3. */
+function mockSources({ crossrefDown = false } = {}) {
+  msw.use(
+    // Paper three is not in PubMed.
+    http.get(`${EUTILS}/esearch.fcgi`, ({ request }) =>
+      HttpResponse.json({
+        esearchresult: {
+          idlist: new URL(request.url).searchParams
+            .get("term")
+            ?.includes("10.1000/three")
+            ? []
+            : ["101", "102"],
+        },
+      }),
+    ),
+    http.get(`${EUTILS}/esummary.fcgi`, () =>
+      HttpResponse.json({
+        result: {
+          uids: ["101", "102"],
+          "101": summary("101", "Paper one.", "10.1000/ONE"),
+          "102": summary("102", "Paper two."),
+        },
+      }),
+    ),
+    http.get(CROSSREF, () =>
+      crossrefDown
+        ? new HttpResponse(null, { status: 500 })
+        : HttpResponse.json({
+            message: {
+              items: [
+                work("10.1000/one", "Paper One"),
+                work("10.1000/three", "Paper Three"),
+              ],
+            },
+          }),
+    ),
+    http.get(`${CROSSREF}/:doi`, ({ params }) =>
+      params.doi === "10.1000/three"
+        ? HttpResponse.json({ message: work("10.1000/three", "Paper Three") })
+        : new HttpResponse(null, { status: 404 }),
+    ),
+  );
+}
+
+describe("#citations.online", () => {
+  it("lists a paper found by both sources once, with its PMID", async () => {
+    mockSources();
+    const user = await buildUser();
+    const res = await server.post("/api/citations.online", user, {
+      body: { query: "synthetic" },
+    });
+    const { data } = await res.json();
+    expect(res.status).toEqual(200);
+    expect(
+      data.map((i: { id: string; PMID?: string }) => [i.id, i.PMID]),
+    ).toEqual([
+      ["doi:10.1000/one", "101"],
+      ["pmid:102", "102"],
+      ["doi:10.1000/three", undefined],
+    ]);
+  });
+
+  it("still answers when one source is down", async () => {
+    mockSources({ crossrefDown: true });
+    const user = await buildUser();
+    const res = await server.post("/api/citations.online", user, {
+      body: { query: "synthetic" },
+    });
+    const { data } = await res.json();
+    expect(data.map((i: { id: string }) => i.id)).toEqual([
+      "pmid:101",
+      "pmid:102",
+    ]);
+  });
+
+  it("looks up a DOI directly", async () => {
+    mockSources();
+    const user = await buildUser();
+    const res = await server.post("/api/citations.online", user, {
+      body: { query: "https://doi.org/10.1000/three" },
+    });
+    const { data } = await res.json();
+    expect(data).toHaveLength(1);
+    expect(data[0]).toMatchObject({
+      id: "doi:10.1000/three",
+      title: "Paper Three",
+    });
+  });
+
+  it("requires authentication", async () => {
+    const res = await server.post("/api/citations.online", {
+      body: { query: "synthetic" },
+    });
+    expect(res.status).toEqual(401);
+  });
+});
