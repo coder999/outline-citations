@@ -29,6 +29,8 @@ type Props = {
   search: (query: string) => Promise<CslItem[]>;
   /** Searches PubMed and Crossref. */
   searchOnline: (query: string) => Promise<CslItem[]>;
+  /** The library a search result came from, e.g. "Zotero". */
+  sourceOf: (id: string) => string | undefined;
   onDone: (items: CiteItem[]) => void;
   onCancel: () => void;
 };
@@ -86,7 +88,14 @@ function CitationPicker(props: Props) {
   );
 }
 
-function Body({ state, search, searchOnline, onDone, onCancel }: Props) {
+function Body({
+  state,
+  search,
+  searchOnline,
+  sourceOf,
+  onDone,
+  onCancel,
+}: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = React.useState("");
   const [selected, setSelected] = React.useState<CiteItem[]>(state.initial);
@@ -231,6 +240,12 @@ function Body({ state, search, searchOnline, onDone, onCancel }: Props) {
             {index === libraryResults.length && (
               <Section>{t("Online · PubMed and Crossref")}</Section>
             )}
+            {index < libraryResults.length &&
+              sourceOf(csl.id) &&
+              sourceOf(csl.id) !==
+                sourceOf(unselected[index - 1]?.id ?? "") && (
+                <Section>{sourceOf(csl.id)}</Section>
+              )}
             <Row
               $active={index === active}
               onMouseEnter={() => setActive(index)}

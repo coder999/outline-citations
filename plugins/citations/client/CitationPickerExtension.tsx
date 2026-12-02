@@ -205,6 +205,7 @@ export default class CitationPickerExtension extends Extension {
       state={this.state}
       search={search}
       searchOnline={searchOnline}
+      sourceOf={(id) => sourceById.get(id)}
       onDone={this.done}
       onCancel={this.close}
     />
