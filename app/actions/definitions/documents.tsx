@@ -62,6 +62,7 @@ import { Week } from "@shared/utils/time";
 import type UserMembership from "~/models/UserMembership";
 import Document from "~/models/Document";
 import { client } from "~/utils/ApiClient";
+import { Hook, PluginManager } from "~/utils/PluginManager";
 import DocumentDelete from "~/scenes/DocumentDelete";
 import { ProsemirrorHelper } from "~/models/helpers/ProsemirrorHelper";
 import DocumentPermanentDelete from "~/scenes/DocumentPermanentDelete";
@@ -1186,11 +1187,13 @@ export const exportDocument = createActionWithChildren({
   section: ActiveDocumentSection,
   icon: <ExportIcon />,
   keywords: "download print pdf markdown html",
-  children: [
+  children: () => [
     downloadDocumentAsMarkdown,
     downloadDocumentAsHTML,
     downloadDocumentAsTextBundle,
     downloadDocumentAsPDF,
+    // Formats added by plugins, e.g. Word from the citations plugin.
+    ...PluginManager.getHooks(Hook.ExportAction).map((hook) => hook.value),
     ActionSeparator,
     printDocument,
   ],

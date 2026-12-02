@@ -14,6 +14,7 @@ import type User from "~/models/User";
 import type { CslItem } from "@shared/editor/lib/citations";
 import type { AnyExtensionClass } from "@shared/editor/lib/types";
 import type { LazyComponent } from "~/components/LazyLoad";
+import type { ActionVariant } from "~/types";
 import { useComputed } from "~/hooks/useComputed";
 import Logger from "./Logger";
 import isCloudHosted from "./isCloudHosted";
@@ -29,6 +30,7 @@ export enum Hook {
   InstanceUrl = "instanceUrl",
   EditorExtension = "editorExtension",
   CitationProvider = "citationProvider",
+  ExportAction = "exportAction",
 }
 
 /**
@@ -99,6 +101,8 @@ type PluginValueMap = {
     /** Searches the user's references; an empty query lists recent ones. */
     search: (query: string) => Promise<CslItem[]>;
   };
+  /** An extra format in the document's Export menu. */
+  [Hook.ExportAction]: ActionVariant;
 };
 
 export type Plugin<T extends Hook> = {

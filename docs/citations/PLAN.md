@@ -101,7 +101,7 @@ The design should be mergeable upstream. If upstream declines, it should still b
 
 ### Word export (`.docx`)
 
-- **New `FileOperationFormat.Docx`**, single-document export via the `Accept` branch in `server/routes/api/documents/documents.ts`. Collection export can come later.
+- **Built in the browser** (changed in M3): the CSL engine, the style and every reference snapshot are already client-side, so `plugins/citations/client/docx.ts` writes the OOXML and zips it with `fflate`; no server WASM. It is offered as Export → Word through a new client `Hook.ExportAction`. Single documents only; collection export can come later. Images are written as `[alt]` placeholders for now.
 - **Writer.** A small OOXML writer for paragraphs, headings, lists, emphasis, links, tables, and images later. No dependency unless one proves necessary; `docx` (MIT) is the fallback.
 - **Citation fields.** Word complex fields (`begin` with `fldLock`, `instrText`, `separate`, result runs, `end`). Result runs carry Hayagriva's formatted text.
   - **Paperpile:** `ADDIN paperpile_citation <clusterId>…</clusterId><metadata><citation><id>…</id>…</metadata><data>base64(zlib(JSON items))</data>`.
@@ -112,6 +112,8 @@ The design should be mergeable upstream. If upstream declines, it should still b
     - **Verified 2026-12-02** in desktop Word, Paperpile add-in 0.10.2. A citation built from scratch rendered on refresh and on style change. Re-encoded add-in-written items rendered on style change.
   - **Zotero:** `ADDIN ZOTERO_ITEM CSL_CITATION {json}` plus `ADDIN ZOTERO_BIBL {json} CSL_BIBLIOGRAPHY`, with the documented CSL-JSON payload. Must be verified in Word with the Zotero plugin before M3 sign-off.
   - **Plain:** formatted text only.
+  - **Export dialog:** Paperpile, Zotero or formatted text, preselected by where most cited references came from (each `CiteItem` records its `source`).
+  - **Checks:** `docx.test.ts` unzips the output and pins the field codes for all three modes; the e2e `word.mjs` exports through the real menu and opens each file in LibreOffice (needs `libreoffice-writer-nogui`, installed on nexus 2026-12-02). Desktop Word with each add-in is Mark's sign-off.
 - **Mapping risk.** Paperpile's field format is undocumented and could change. Golden-file tests pin it, and a doc-level "format version" lets the writer adapt.
 
 ## Milestones

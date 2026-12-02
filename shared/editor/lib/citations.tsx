@@ -13,6 +13,8 @@ export type CiteItem = {
   /** CSL locator term, e.g. "page". */
   label?: string;
   locator?: string;
+  /** The library it was cited from, e.g. "paperpile"; picks the Word export mode. */
+  source?: string;
 };
 
 /** A run of formatted text from the CSL engine. */

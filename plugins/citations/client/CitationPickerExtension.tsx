@@ -18,6 +18,9 @@ import { stubReferences } from "./stubReferences";
  * @param query the search text.
  * @returns matching references.
  */
+/** Which provider each search result came from, by reference id. */
+const sourceById = new Map<string, string>();
+
 const search = async (query: string): Promise<CslItem[]> => {
   const providers = PluginManager.getHooks(Hook.CitationProvider);
   const connected = (
@@ -27,7 +30,11 @@ const search = async (query: string): Promise<CslItem[]> => {
   ).filter(Boolean);
   if (connected.length) {
     const results = await Promise.all(
-      connected.map((p) => p!.value.search(query).catch(() => []))
+      connected.map(async (p) => {
+        const items = await p!.value.search(query).catch((): CslItem[] => []);
+        items.forEach((item) => sourceById.set(item.id, p!.value.name));
+        return items;
+      })
     );
     return results.flat();
   }
@@ -76,7 +83,11 @@ export default class CitationPickerExtension extends Extension {
     this.editor.view.focus();
   });
 
-  private done = (items: CiteItem[]) => {
+  private done = (picked: CiteItem[]) => {
+    const items = picked.map((item) => {
+      const source = item.source ?? sourceById.get(item.refId)?.toLowerCase();
+      return source ? { ...item, source } : item;
+    });
     const { view } = this.editor;
     const { pos, editing } = this.state;
     const type = view.state.schema.nodes.citation;

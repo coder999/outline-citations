@@ -425,6 +425,22 @@ const diffStyle = (props: Props) => css`
     }
   }
 
+  .bibliography-entry {
+    display: flex;
+    gap: 0.5em;
+    margin-bottom: 0.4em;
+
+    &.hanging-indent {
+      padding-inline-start: 2em;
+      text-indent: -2em;
+    }
+  }
+
+  .bibliography-label {
+    flex-shrink: 0;
+    min-width: 1.75em;
+  }
+
   .${EditorStyleHelper.diffNodeDeletion} {
     &[class*="component-"] {
       outline: 4px solid ${props.theme.textDiffDeletedBackground};
