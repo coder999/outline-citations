@@ -28,7 +28,7 @@ import { NoticeTypes } from "@shared/editor/nodes/Notice";
 import type { MenuItem } from "@shared/editor/types";
 import { MentionType } from "@shared/types";
 import { toISODate } from "@shared/utils/date";
-import { metaDisplay } from "@shared/utils/keyboard";
+import { altDisplay, metaDisplay } from "@shared/utils/keyboard";
 import { NoticeIcon } from "~/editor/components/NoticeIcon";
 import Desktop from "~/utils/Desktop";
 
@@ -165,6 +165,14 @@ export default function blockMenuItems(
       title: t("Math block (LaTeX)"),
       icon: <MathIcon />,
       keywords: "katex formula equation",
+    },
+    {
+      // Offered only when a citations plugin registers the "cite" command.
+      name: "cite",
+      title: t("Citation"),
+      icon: <BlockQuoteIcon />,
+      shortcut: `${metaDisplay} ${altDisplay} C`,
+      keywords: "cite reference paperpile zotero footnote source",
     },
     {
       name: "bibliography",

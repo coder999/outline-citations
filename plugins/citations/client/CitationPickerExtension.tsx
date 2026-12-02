@@ -1,6 +1,7 @@
 import { action, observable } from "mobx";
 import { InputRule } from "prosemirror-inputrules";
 import { Plugin, TextSelection } from "prosemirror-state";
+import type { EditorState } from "prosemirror-state";
 import { v4 as uuidv4 } from "uuid";
 import Extension from "@shared/editor/lib/Extension";
 import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
@@ -95,6 +96,32 @@ export default class CitationPickerExtension extends Extension {
     view.dispatch(tr.scrollIntoView());
     this.close();
   };
+
+  /** Opens the picker at the cursor: `/cite` in the block menu. */
+  commands() {
+    return {
+      cite: () => (state: EditorState) => {
+        // Deferred so the block menu finishes removing "/cite" first.
+        setTimeout(
+          () => this.open(this.editor.view.state.selection.from, false, []),
+          0
+        );
+        return !!state;
+      },
+    };
+  }
+
+  keys() {
+    return {
+      "Mod-Alt-c": (state: EditorState) => {
+        if (isInCode(state)) {
+          return false;
+        }
+        this.open(state.selection.from, false, []);
+        return true;
+      },
+    };
+  }
 
   inputRules = () => [
     new InputRule(/\[@$/, (state, _match, start, end) => {

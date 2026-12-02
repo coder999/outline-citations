@@ -149,10 +149,11 @@ function Body({ state, search, onDone, onCancel }: Props) {
       />
       <List>
         {selected.map((item) => (
-          <Row key={item.refId} $selected>
+          <Row as="div" key={item.refId} $selected>
             <input
               type="checkbox"
               checked
+              aria-label={t("Remove")}
               onChange={() =>
                 setSelected((prev) =>
                   prev.filter((p) => p.refId !== item.refId)
@@ -160,6 +161,30 @@ function Body({ state, search, onDone, onCancel }: Props) {
               }
             />
             <Reference item={item.csl} fallback={item.refId} />
+            <Locator
+              value={item.locator ?? ""}
+              placeholder={t("page")}
+              aria-label={t("Page")}
+              onChange={(e) => {
+                const locator = e.target.value;
+                setSelected((prev) =>
+                  prev.map((p) =>
+                    p.refId === item.refId
+                      ? locator
+                        ? { ...p, label: "page", locator }
+                        : { refId: p.refId, csl: p.csl }
+                      : p
+                  )
+                );
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onDone(selected);
+                }
+              }}
+            />
           </Row>
         ))}
         {selected.length > 0 && unselected.length > 0 && <Divider />}
@@ -252,6 +277,18 @@ const Row = styled.label<{ $active?: boolean; $selected?: boolean }>`
     margin-top: 3px;
     flex-shrink: 0;
   }
+`;
+
+const Locator = styled.input`
+  width: 64px;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 1px solid ${s("inputBorder")};
+  border-radius: 4px;
+  background: ${s("background")};
+  color: ${s("text")};
+  font-size: 13px;
 `;
 
 const Text = styled.span`

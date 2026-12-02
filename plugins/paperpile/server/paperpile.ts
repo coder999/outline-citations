@@ -50,9 +50,10 @@ export class Paperpile {
     const found = await this.get<{ data: { referenceId?: string }[] }>(
       `/search?q=${encodeURIComponent(query)}&limit=${limit}`
     );
-    const ids = found.data.flatMap((hit) =>
-      hit.referenceId ? [hit.referenceId] : []
-    );
+    // Paperpile ignores `limit` on search, so cap it here.
+    const ids = found.data
+      .flatMap((hit) => (hit.referenceId ? [hit.referenceId] : []))
+      .slice(0, limit);
     // ponytail: one request per hit (Paperpile has no batch get); limit keeps
     // this at 11 calls per search against the 200/min per-user quota.
     const refs = await Promise.all(
