@@ -37,6 +37,7 @@ import {
   matchDocumentHistory,
 } from "~/utils/routeHelpers";
 import { decodeURIComponentSafe } from "~/utils/urls";
+import { Hook, PluginManager } from "~/utils/PluginManager";
 import MultiplayerEditor from "./AsyncMultiplayerEditor";
 import DocumentMeta from "./DocumentMeta";
 import DocumentTitle from "./DocumentTitle";
@@ -44,9 +45,15 @@ import { first } from "es-toolkit/compat";
 import useShare from "@shared/hooks/useShare";
 import CodeWordBreak from "@shared/editor/extensions/CodeWordBreak";
 
-const extensions = [
+const coreExtensions = [
   CodeWordBreak,
   ...withUIExtensions(withComments(richExtensions)),
+];
+
+/** Core extensions plus any registered by plugins (Hook.EditorExtension). */
+const getExtensions = () => [
+  ...coreExtensions,
+  ...PluginManager.getHooks(Hook.EditorExtension).map((hook) => hook.value),
 ];
 
 type Props = Omit<EditorProps, "editorStyle"> & {
@@ -96,6 +103,13 @@ function DocumentEditor(props: Props) {
     ...rest
   } = props;
   const can = usePolicy(document);
+  // The editor's extension list is fixed when it mounts, so wait for plugin
+  // modules (which may register Hook.EditorExtension) before mounting it.
+  const pluginsLoaded = PluginManager.isLoaded;
+  const extensions = React.useMemo(
+    () => (pluginsLoaded ? getExtensions() : coreExtensions),
+    [pluginsLoaded]
+  );
   const commentingEnabled = !!team?.commentingEnabled;
 
   const iconColor = document.color ?? (first(colorPalette) as string);
@@ -262,43 +276,47 @@ function DocumentEditor(props: Props) {
           meta above have mounted. A nested boundary prevents that suspension
           from hiding mounted content, which would detach refs mid-commit. */}
       <React.Suspense fallback={<PlaceholderDocument />}>
-        <EditorComponent
-          ref={mergedRef}
-          lang={getLangFor(document.language)}
-          placeholder={t("Type '/' to insert, or start writing…")}
-          scrollTo={decodeURIComponentSafe(location.hash)}
-          readOnly={readOnly}
-          userId={user?.id}
-          focusedCommentId={focusedComment?.id}
-          onClickCommentMark={
-            commentingEnabled && can.comment
-              ? handleClickCommentMark
-              : undefined
-          }
-          onCreateCommentMark={
-            commentingEnabled && can.comment ? handleDraftComment : undefined
-          }
-          onDeleteCommentMark={
-            commentingEnabled && can.comment ? handleRemoveComment : undefined
-          }
-          onOpenCommentsSidebar={
-            commentingEnabled
-              ? () => ui.setRightSidebar("comments", pane)
-              : undefined
-          }
-          onInit={handleInit}
-          onDestroy={handleDestroy}
-          onChange={updateDocState}
-          headingPrefix={
-            document instanceof Document
-              ? document.getPreference(DocumentPreference.HeadingPrefix)
-              : undefined
-          }
-          extensions={extensions}
-          editorStyle={editorStyle}
-          {...rest}
-          canComment={commentingEnabled && can.comment}
-        />
+        {!pluginsLoaded ? (
+          <PlaceholderDocument />
+        ) : (
+          <EditorComponent
+            ref={mergedRef}
+            lang={getLangFor(document.language)}
+            placeholder={t("Type '/' to insert, or start writing…")}
+            scrollTo={decodeURIComponentSafe(location.hash)}
+            readOnly={readOnly}
+            userId={user?.id}
+            focusedCommentId={focusedComment?.id}
+            onClickCommentMark={
+              commentingEnabled && can.comment
+                ? handleClickCommentMark
+                : undefined
+            }
+            onCreateCommentMark={
+              commentingEnabled && can.comment ? handleDraftComment : undefined
+            }
+            onDeleteCommentMark={
+              commentingEnabled && can.comment ? handleRemoveComment : undefined
+            }
+            onOpenCommentsSidebar={
+              commentingEnabled
+                ? () => ui.setRightSidebar("comments", pane)
+                : undefined
+            }
+            onInit={handleInit}
+            onDestroy={handleDestroy}
+            onChange={updateDocState}
+            headingPrefix={
+              document instanceof Document
+                ? document.getPreference(DocumentPreference.HeadingPrefix)
+                : undefined
+            }
+            extensions={extensions}
+            editorStyle={editorStyle}
+            {...rest}
+            canComment={commentingEnabled && can.comment}
+          />
+        )}
       </React.Suspense>
       <div ref={childRef}>{children}</div>
     </Flex>

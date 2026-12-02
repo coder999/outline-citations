@@ -11,6 +11,7 @@ import type {
 import type Integration from "~/models/Integration";
 import type Team from "~/models/Team";
 import type User from "~/models/User";
+import type { AnyExtensionClass } from "@shared/editor/lib/types";
 import type { LazyComponent } from "~/components/LazyLoad";
 import { useComputed } from "~/hooks/useComputed";
 import Logger from "./Logger";
@@ -25,6 +26,7 @@ export enum Hook {
   Icon = "icon",
   MentionProvider = "mentionProvider",
   InstanceUrl = "instanceUrl",
+  EditorExtension = "editorExtension",
 }
 
 /**
@@ -79,6 +81,14 @@ type PluginValueMap = {
       settings: IntegrationSettings<IntegrationType.Embed>
     ) => string | undefined;
   };
+  /**
+   * A client-only extension (menus, keymaps, decorations, node views) added
+   * to the document editor. Nodes and marks must NOT come from here: the
+   * schema is built at module load on both client and server, before
+   * plugins load, so a plugin-only node would be dropped when the server
+   * saves the document. Put nodes in `shared/editor/nodes` instead.
+   */
+  [Hook.EditorExtension]: AnyExtensionClass;
 };
 
 export type Plugin<T extends Hook> = {
