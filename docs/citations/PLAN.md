@@ -158,7 +158,7 @@ Upstream sequencing, if #14846 gets a positive answer:
 | Upstream declines or wants a different shape | The hook-first design keeps the fork small. Re-plan after any maintainer reply. |
 | Hayagriva CSL gaps (title case seen in Chicago) | Golden tests; fix upstream in Hayagriva; per-style workarounds if needed |
 | Rust/WASM toolchain on nexus | Build in GitHub Actions, or offload to ryzen; commit the built `.wasm` artifact with a version |
-| Paperpile API is beta, and OAuth may be gated | API-key fallback; provider interface isolates it. Checked 2026-12-02: `api.paperpile.com` offers OAuth with dynamic registration and PKCE, but its protected-resource metadata names only `mcp.paperpile.com`, and it has no refresh-token grant. Whether those tokens work on the REST API is unverified. |
+| Paperpile API is beta, and OAuth may be gated | API-key fallback; provider interface isolates it. Checked 2026-12-02: `api.paperpile.com` offers OAuth with dynamic registration and PKCE, but its protected-resource metadata names only `mcp.paperpile.com`, and it has no refresh-token grant. Its registration endpoint answers 403 "Not authorized to use this route" to every client, so sign-in needs a client id that Paperpile issues. The flow is built and parked on branch `paperpile-oauth`; the API key is the only connection until then. |
 | Paperpile Word field format undocumented | Golden tests plus a version field; re-verify on add-in updates |
 | WASM size and the PWA cache | Lazy-load the engine only for documents with citations; add a `.wasm` precache rule in `vite.config.mts` |
 | Collaboration correctness of the reference store | Prefer server-authoritative store with broadcast; tests with two Yjs clients |
