@@ -167,6 +167,12 @@ export default function blockMenuItems(
       keywords: "katex formula equation",
     },
     {
+      name: "bibliography",
+      title: t("Bibliography"),
+      icon: <OrderedListIcon />,
+      keywords: "references citations reference list works cited",
+    },
+    {
       name: "hr",
       title: t("Divider"),
       icon: <HorizontalRuleIcon />,

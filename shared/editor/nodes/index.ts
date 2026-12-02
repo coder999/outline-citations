@@ -34,6 +34,8 @@ import ListItem from "./ListItem";
 import Math from "./Math";
 import MathBlock from "./MathBlock";
 import Mention from "./Mention";
+import Citation from "./Citation";
+import Bibliography from "./Bibliography";
 import Notice from "./Notice";
 import OrderedList from "./OrderedList";
 import Paragraph from "./Paragraph";
@@ -126,6 +128,8 @@ export const richExtensions: Nodes = [
   Math,
   MathBlock,
   Mention,
+  Citation,
+  Bibliography,
   ToggleBlock,
   // Container type nodes should be last so that key handlers are registered for content inside
   // the container nodes first.

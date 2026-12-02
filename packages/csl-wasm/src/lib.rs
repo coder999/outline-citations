@@ -209,7 +209,7 @@ mod tests {
     ]"#;
 
     fn en_us() -> String {
-        std::fs::read_to_string("testdata/locales-en-US.xml").unwrap()
+        std::fs::read_to_string("../../plugins/citations/shared/csl/locales-en-US.xml").unwrap()
     }
 
     fn text(r: &[Run]) -> String {
@@ -218,7 +218,7 @@ mod tests {
 
     #[test]
     fn numeric_superscript_groups_and_compresses() {
-        let ama = std::fs::read_to_string("testdata/american-medical-association.csl").unwrap();
+        let ama = std::fs::read_to_string("../../plugins/citations/shared/csl/american-medical-association.csl").unwrap();
         let out = render_native(
             &ama,
             &en_us(),
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn unknown_item_is_an_error() {
-        let ama = std::fs::read_to_string("testdata/american-medical-association.csl").unwrap();
+        let ama = std::fs::read_to_string("../../plugins/citations/shared/csl/american-medical-association.csl").unwrap();
         assert!(render_native(&ama, &en_us(), ITEMS, r#"[[{"id":"zz"}]]"#).is_err());
     }
 }
