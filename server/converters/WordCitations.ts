@@ -341,10 +341,19 @@ export function insertWordCitations(
       new RegExp(`<p>${BIBLIOGRAPHY}</p>`, "g"),
       '<div class="bibliography"></div>'
     )
-    .replace(new RegExp(`${PLACEHOLDER}\\d+X`, "g"), (key) => {
-      const items = citations.get(key);
-      return items
-        ? `<span class="citation" id="${uuidv4()}" data-items="${escapeAttribute(JSON.stringify(items))}"></span>`
-        : key;
-    });
+    .replace(
+      // Citations side by side (¹²³) become one, which the style can
+      // compress (¹⁻³). A reference cited twice in a row is kept once.
+      new RegExp(`${PLACEHOLDER}\\d+X(\\s*${PLACEHOLDER}\\d+X)*`, "g"),
+      (run) => {
+        const items = (run.match(new RegExp(`${PLACEHOLDER}\\d+X`, "g")) ?? [])
+          .flatMap((key) => citations.get(key) ?? [])
+          .filter(
+            (item, i, all) => all.findIndex((o) => o.refId === item.refId) === i
+          );
+        return items.length
+          ? `<span class="citation" id="${uuidv4()}" data-items="${escapeAttribute(JSON.stringify(items))}"></span>`
+          : run;
+      }
+    );
 }

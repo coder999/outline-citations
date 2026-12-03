@@ -172,6 +172,24 @@ describe("insertWordCitations", () => {
     ).toEqual(items);
     expect(html).toContain('<div class="bibliography"></div>');
   });
+  it("joins citations side by side into one, each reference once", () => {
+    const item = (refId: string) => ({ refId, csl: { id: refId } });
+    const html = insertWordCitations(
+      "<p>Rare OUTLINECITATION0X OUTLINECITATION1XOUTLINECITATION2X, and OUTLINECITATION3X.</p>",
+      new Map([
+        ["OUTLINECITATION0X", [item("a")]],
+        ["OUTLINECITATION1X", [item("b"), item("a")]],
+        ["OUTLINECITATION2X", [item("c")]],
+        ["OUTLINECITATION3X", [item("d")]],
+      ])
+    );
+    const clusters = [...html.matchAll(/data-items="([^"]*)"/g)].map((m) =>
+      (JSON.parse(m[1].replace(/&quot;/g, '"')) as { refId: string }[]).map(
+        (i) => i.refId
+      )
+    );
+    expect(clusters).toEqual([["a", "b", "c"], ["d"]]);
+  });
 });
 
 describe("extractWordCitationParts", () => {
