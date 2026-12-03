@@ -102,8 +102,8 @@ The design should be mergeable upstream. If upstream declines, it should still b
 
 ### Word export (`.docx`)
 
-- **Built in the browser** (changed in M3): the CSL engine, the style and every reference snapshot are already client-side, so `plugins/citations/client/docx.ts` writes the OOXML and zips it with `fflate`; no server WASM. It is offered as Export → Word through a new client `Hook.ExportAction`. Single documents only; collection export can come later. Images are written as `[alt]` placeholders for now.
-- **Writer.** A small OOXML writer for paragraphs, headings, lists, emphasis, links, tables, and images later. No dependency unless one proves necessary; `docx` (MIT) is the fallback.
+- **Built in the browser** (changed in M3): the CSL engine, the style and every reference snapshot are already client-side, so `plugins/citations/client/docx.ts` writes the OOXML and zips it with `fflate`; no server WASM. It is offered as Export → Word through a new client `Hook.ExportAction`. Single documents only; collection export can come later. Images are embedded as inline pictures (fetched with the session, fit to the page width; SVG and WebP redrawn as PNG); one that cannot load is written as `[alt]`.
+- **Writer.** A small OOXML writer for paragraphs, headings, lists, emphasis, links, tables and images. No dependency unless one proves necessary; `docx` (MIT) is the fallback.
 - **Citation fields.** Word complex fields (`begin` with `fldLock`, `instrText`, `separate`, result runs, `end`). Result runs carry Hayagriva's formatted text.
   - **Paperpile:** `ADDIN paperpile_citation <clusterId>…</clusterId><metadata><citation><id>…</id>…</metadata><data>base64(zlib(JSON items))</data>`.
     - Items use the add-in's schema: `pubtype: PP_ARTICLE`, `author[{first,last,initials,formatted}]`, `journal`, `journalfull`, `published{year,month,day}`, `citekey`, plus `source_id` when known.
