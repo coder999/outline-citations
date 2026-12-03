@@ -99,6 +99,41 @@ export class Zotero {
    * undefined where Zotero refused one.
    */
   async save(items: CslItem[]): Promise<(CslItem | undefined)[]> {
+    // Zotero takes duplicates, so a paper already there is reused.
+    const existing = await Promise.all(
+      items.map((item) => this.findByDoi(item)),
+    );
+    const created = await this.create(items.filter((_item, i) => !existing[i]));
+    return existing.map((item) => item ?? created.shift());
+  }
+
+  /**
+   * Finds a library item with the same DOI. Zotero's search does not cover
+   * DOIs, so this searches the title and compares DOIs.
+   *
+   * @param item a CSL-JSON paper.
+   * @returns the library copy, if there is one.
+   */
+  private async findByDoi(item: CslItem): Promise<CslItem | undefined> {
+    const doi = item.DOI ? String(item.DOI).toLowerCase() : "";
+    if (!doi || !item.title) {
+      return undefined;
+    }
+    const title = String(item.title).split(/\s+/).slice(0, 10).join(" ");
+    const found = await this.search(title, 25);
+    return found.find((hit) => String(hit.DOI).toLowerCase() === doi);
+  }
+
+  /**
+   * Creates new library items.
+   *
+   * @param items CSL-JSON papers.
+   * @returns the new items in order; undefined where Zotero refused one.
+   */
+  private async create(items: CslItem[]): Promise<(CslItem | undefined)[]> {
+    if (!items.length) {
+      return [];
+    }
     const userId = await this.userId();
     const res = await fetch(`${BASE}/users/${userId}/items`, {
       method: "POST",

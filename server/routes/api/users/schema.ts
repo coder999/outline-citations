@@ -129,6 +129,10 @@ export const UsersUpdateSchema = BaseSchema.extend({
         [UserPreference.ShowDocumentStats]: z.boolean(),
         [UserPreference.NotificationBadge]: z.enum(NotificationBadgeType),
         [UserPreference.SidebarSectionOrder]: z.array(z.enum(SidebarSection)),
+        [UserPreference.CitationSaveTo]: z
+          .string()
+          .regex(/^[a-z]+$/)
+          .max(40),
       })
       .partial()
       .optional(),

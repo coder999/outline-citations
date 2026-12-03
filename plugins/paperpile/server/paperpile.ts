@@ -81,8 +81,8 @@ export class Paperpile {
   /**
    * Adds papers to the library by DOI; Paperpile fills in the metadata.
    *
-   * ponytail: papers without a DOI, or already in the library ("duplicate"),
-   * come back undefined and stay cited from online search.
+   * A paper already in the library comes back as that existing reference.
+   * ponytail: papers without a DOI are not saved (undefined).
    *
    * @param items CSL-JSON papers, e.g. from online search.
    * @returns the new library reference for each item, in the same order.
@@ -106,15 +106,36 @@ export class Paperpile {
     const body = (await res.json()) as {
       dois?: { doi: string; status: string; reference?: PaperpileReference }[];
     };
-    const saved = new Map(
-      (body.dois ?? []).flatMap((entry) =>
-        entry.status === "created" && entry.reference
-          ? [[entry.doi.toLowerCase(), paperpileToCsl(entry.reference)]]
-          : [],
-      ),
-    );
+    const saved = new Map<string, CslItem>();
+    for (const entry of body.dois ?? []) {
+      const doi = entry.doi.toLowerCase();
+      if (entry.status === "created" && entry.reference) {
+        saved.set(doi, paperpileToCsl(entry.reference));
+      } else if (entry.status === "duplicate") {
+        const existing = await this.findByDoi(doi);
+        if (existing) {
+          saved.set(doi, existing);
+        }
+      }
+    }
     return items.map((item) =>
       item.DOI ? saved.get(String(item.DOI).toLowerCase()) : undefined,
     );
+  }
+
+  /**
+   * Finds the library reference with a DOI.
+   *
+   * @param doi the DOI.
+   * @returns the reference as CSL-JSON, if the library has it.
+   */
+  private async findByDoi(doi: string): Promise<CslItem | undefined> {
+    const found = await this.get<{ data: { referenceId?: string }[] }>(
+      `/search?q=${encodeURIComponent(doi)}&limit=5`,
+    );
+    const items = await this.getItems(
+      found.data.flatMap((hit) => (hit.referenceId ? [hit.referenceId] : [])),
+    );
+    return items.find((item) => String(item.DOI).toLowerCase() === doi);
   }
 }

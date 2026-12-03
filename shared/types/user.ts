@@ -34,6 +34,8 @@ export enum UserPreference {
   NotificationBadge = "notificationBadge",
   /** The display order of the reorderable sections in the sidebar. */
   SidebarSectionOrder = "sidebarSectionOrder",
+  /** The reference library cited online papers are saved to, e.g. "paperpile", or "off". */
+  CitationSaveTo = "citationSaveTo",
 }
 
 /** Styles of prefix that can be shown before headings. */
@@ -85,4 +87,5 @@ export type UserPreferences = {
   [UserPreference.ShowDocumentStats]?: boolean;
   [UserPreference.NotificationBadge]?: NotificationBadgeType;
   [UserPreference.SidebarSectionOrder]?: SidebarSection[];
+  [UserPreference.CitationSaveTo]?: string;
 };

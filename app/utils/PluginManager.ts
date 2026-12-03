@@ -240,3 +240,20 @@ export function usePluginValue<T extends Hook>(type: T, id: string) {
     [type, id]
   );
 }
+
+/**
+ * The citation libraries the user can save papers to: those connected that
+ * accept saves, Paperpile first.
+ *
+ * @returns the libraries' names, e.g. ["Paperpile", "Zotero"].
+ */
+export async function connectedCitationLibraries(): Promise<string[]> {
+  const names = await Promise.all(
+    PluginManager.getHooks(Hook.CitationProvider).map(async ({ value }) =>
+      value.save && (await value.isConnected()) ? [value.name] : []
+    )
+  );
+  return names
+    .flat()
+    .sort((a, b) => Number(b === "Paperpile") - Number(a === "Paperpile"));
+}

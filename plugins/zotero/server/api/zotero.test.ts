@@ -169,4 +169,30 @@ describe("#zotero.save", () => {
     expect(data[0]).toMatchObject({ id: `${USER_ID}/ABCD2345` });
     expect(data[1]).toBeNull();
   });
+
+  it("reuses an item with the same DOI instead of adding a duplicate", async () => {
+    let posted = false;
+    msw.use(
+      http.get(`${API}/users/${USER_ID}/items/top`, () =>
+        HttpResponse.json({ items: [{ ...item, DOI: "10.1000/One" }] }),
+      ),
+      http.post(`${API}/users/${USER_ID}/items`, () => {
+        posted = true;
+        return HttpResponse.json({ successful: {}, failed: {} });
+      }),
+    );
+    const user = await connectedUser();
+    const res = await server.post("/api/zotero.save", user, {
+      body: {
+        items: [
+          { id: "doi:10.1000/one", DOI: "10.1000/ONE", title: item.title },
+        ],
+      },
+    });
+    const { data } = await res.json();
+    expect(posted).toBe(false);
+    expect(data).toEqual([
+      expect.objectContaining({ id: `${USER_ID}/ABCD2345` }),
+    ]);
+  });
 });

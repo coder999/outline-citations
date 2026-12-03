@@ -169,4 +169,26 @@ describe("#paperpile.save", () => {
     expect(data[1]).toBeNull();
     expect(data[2]).toBeNull();
   });
+
+  it("returns the library copy of a paper Paperpile already has", async () => {
+    const existing = { ...reference, doi: "10.1000/Old" };
+    msw.use(
+      http.post(`${API}/references/save`, () =>
+        HttpResponse.json({
+          dois: [{ doi: "10.1000/old", status: "duplicate" }],
+        }),
+      ),
+      http.get(`${API}/references/:id`, () =>
+        HttpResponse.json({ data: existing }),
+      ),
+    );
+    const user = await connectedUser();
+    const res = await server.post("/api/paperpile.save", user, {
+      body: { items: [{ id: "doi:10.1000/old", DOI: "10.1000/OLD" }] },
+    });
+    const { data } = await res.json();
+    expect(data).toEqual([
+      expect.objectContaining({ id: reference.id, DOI: "10.1000/Old" }),
+    ]);
+  });
 });

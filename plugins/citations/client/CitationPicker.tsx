@@ -1,6 +1,7 @@
 import { observer } from "mobx-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
+import { CheckmarkIcon, ImportIcon } from "outline-icons";
 import styled from "styled-components";
 import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
 import { s } from "@shared/styles";
@@ -33,8 +34,9 @@ type Props = {
   sourceOf: (id: string) => string | undefined;
   /** Connected libraries that online papers can be saved to. */
   saveTargets: () => Promise<string[]>;
-  /** Inserts the citation, first saving online papers to `saveTo`. */
-  onDone: (items: CiteItem[], saveTo?: string) => void | Promise<void>;
+  /** Adds an online paper to a library; returns the library copy. */
+  onSave: (csl: CslItem, library: string) => Promise<CslItem | undefined>;
+  onDone: (items: CiteItem[]) => void;
   onCancel: () => void;
 };
 
@@ -91,15 +93,13 @@ function CitationPicker(props: Props) {
   );
 }
 
-/** Where the user last chose to save online papers. */
-const SAVE_TO_KEY = "citations.saveTo";
-
 function Body({
   state,
   search,
   searchOnline,
   sourceOf,
   saveTargets,
+  onSave,
   onDone,
   onCancel,
 }: Props) {
@@ -110,27 +110,106 @@ function Body({
   const [online, setOnline] = React.useState<CslItem[]>([]);
   const [active, setActive] = React.useState(0);
   const [targets, setTargets] = React.useState<string[]>([]);
-  const [saveTo, setSaveTo] = React.useState(
-    () => localStorage.getItem(SAVE_TO_KEY) ?? "",
-  );
-  const [busy, setBusy] = React.useState(false);
+  /** Online papers saved to a library, by online id. */
+  const [saved, setSaved] = React.useState<
+    Record<string, { library: string; csl: CslItem }>
+  >({});
+  const [saving, setSaving] = React.useState<string | null>(null);
+  /** The online paper whose library is being chosen (with two connected). */
+  const [choosing, setChoosing] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     void saveTargets().then(setTargets);
   }, [saveTargets]);
 
-  const hasOnline = selected.some((item) => sourceOf(item.refId) === "online");
-  const target = targets.includes(saveTo) ? saveTo : "";
-  const finish = async () => {
-    if (busy) {
-      return;
-    }
-    setBusy(true);
+  const finish = () => onDone(selected);
+
+  /** The save record for an online id, or for its library copy's id. */
+  const savedFor = (id: string) =>
+    saved[id] ?? Object.values(saved).find((entry) => entry.csl.id === id);
+
+  const save = async (csl: CslItem, library: string) => {
+    setChoosing(null);
+    setSaving(csl.id);
     try {
-      await onDone(selected, hasOnline && target ? target : undefined);
+      const copy = await onSave(csl, library);
+      if (copy) {
+        setSaved((prev) => ({ ...prev, [csl.id]: { library, csl: copy } }));
+        // A ticked paper now cites the library copy.
+        setSelected((prev) =>
+          prev.map((item) =>
+            item.refId === csl.id
+              ? { ...item, refId: copy.id, csl: copy }
+              : item,
+          ),
+        );
+      }
     } finally {
-      setBusy(false);
+      setSaving(null);
     }
+  };
+
+  /** The save icon, library choice, or green check for an online paper. */
+  const saveControl = (csl: CslItem) => {
+    const entry = savedFor(csl.id);
+    if (entry) {
+      return (
+        <Saved title={t("Saved to {{ library }}", { library: entry.library })}>
+          <CheckmarkIcon size={20} />
+        </Saved>
+      );
+    }
+    if (sourceOf(csl.id) !== "online" || !targets.length) {
+      return null;
+    }
+    const stop = (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (saving === csl.id) {
+      return <SaveButton as="span">{t("Saving…")}</SaveButton>;
+    }
+    if (choosing === csl.id) {
+      return (
+        <Choices onMouseDown={stop} onClick={stop}>
+          {targets.map((library) => (
+            <SaveButton
+              key={library}
+              type="button"
+              onMouseDown={stop}
+              onClick={(e) => {
+                stop(e);
+                void save(csl, library);
+              }}
+            >
+              {library}
+            </SaveButton>
+          ))}
+        </Choices>
+      );
+    }
+    const label =
+      targets.length === 1
+        ? t("Save to {{ library }}", { library: targets[0] })
+        : t("Save to my library");
+    return (
+      <SaveButton
+        type="button"
+        title={label}
+        aria-label={label}
+        onMouseDown={stop}
+        onClick={(e) => {
+          stop(e);
+          if (targets.length === 1) {
+            void save(csl, targets[0]);
+          } else {
+            setChoosing(csl.id);
+          }
+        }}
+      >
+        <ImportIcon size={20} />
+      </SaveButton>
+    );
   };
 
   React.useEffect(() => {
@@ -172,16 +251,21 @@ function Body({
   );
   const onlineResults = online.filter(
     (item) =>
-      !selectedIds.has(item.id) && !paperIds(item).some((id) => known.has(id)),
+      !selectedIds.has(item.id) &&
+      !selectedIds.has(saved[item.id]?.csl.id ?? "") &&
+      !paperIds(item).some((id) => known.has(id)),
   );
   const unselected = [...libraryResults, ...onlineResults];
 
-  const toggle = (csl: CslItem) =>
+  const toggle = (picked: CslItem) => {
+    // A saved online paper is cited from its library copy.
+    const csl = saved[picked.id]?.csl ?? picked;
     setSelected((prev) =>
       prev.some((item) => item.refId === csl.id)
         ? prev.filter((item) => item.refId !== csl.id)
         : [...prev, { refId: csl.id, csl }],
     );
+  };
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "ArrowDown") {
@@ -192,13 +276,13 @@ function Body({
       setActive((i) => Math.max(i - 1, 0));
     } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      void finish();
+      finish();
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (unselected[active]) {
         toggle(unselected[active]);
       } else {
-        void finish();
+        finish();
       }
     } else if (event.key === "Escape") {
       event.preventDefault();
@@ -238,6 +322,7 @@ function Body({
               }
             />
             <Reference item={item.csl} fallback={item.refId} />
+            {item.csl && saveControl(item.csl)}
             <Locator
               value={item.locator ?? ""}
               placeholder={t("page")}
@@ -258,7 +343,7 @@ function Body({
                 if (e.key === "Enter") {
                   e.preventDefault();
                   e.stopPropagation();
-                  void finish();
+                  finish();
                 }
               }}
             />
@@ -286,6 +371,7 @@ function Body({
             >
               <input type="checkbox" checked={false} readOnly tabIndex={-1} />
               <Reference item={csl} fallback={csl.id} />
+              <Trailing>{saveControl(csl)}</Trailing>
             </Row>
           </React.Fragment>
         ))}
@@ -294,36 +380,11 @@ function Body({
         )}
       </List>
       <Footer>
-        {hasOnline && targets.length > 0 ? (
-          <Hint as="label">
-            {t("Save online papers to")}{" "}
-            <select
-              value={target}
-              onChange={(e) => {
-                setSaveTo(e.target.value);
-                localStorage.setItem(SAVE_TO_KEY, e.target.value);
-              }}
-            >
-              <option value="">{t("Don’t save")}</option>
-              {targets.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Hint>
-        ) : (
-          <Hint>
-            {t("Enter to tick · Ctrl+Enter to finish · Esc to cancel")}
-          </Hint>
-        )}
+        <Hint>{t("Enter to tick · Ctrl+Enter to finish · Esc to cancel")}</Hint>
         <Button neutral onClick={onCancel}>
           {t("Cancel")}
         </Button>
-        <Button
-          onClick={() => void finish()}
-          disabled={busy || (!state.editing && !selected.length)}
-        >
+        <Button onClick={finish} disabled={!state.editing && !selected.length}>
           {doneLabel}
         </Button>
       </Footer>
@@ -386,6 +447,41 @@ const Row = styled.label<{ $active?: boolean; $selected?: boolean }>`
     margin-top: 3px;
     flex-shrink: 0;
   }
+`;
+
+const Trailing = styled.span`
+  margin-left: auto;
+  flex-shrink: 0;
+`;
+
+const SaveButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: ${s("textTertiary")};
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    color: ${s("text")};
+    background: ${s("listItemHoverBackground")};
+  }
+`;
+
+const Choices = styled.span`
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+`;
+
+const Saved = styled.span`
+  display: inline-flex;
+  flex-shrink: 0;
+  color: ${(props) => props.theme.brand.green};
 `;
 
 const Locator = styled.input`
