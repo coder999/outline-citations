@@ -4,7 +4,10 @@ import { FileImportError } from "@server/errors";
 import { traceFunction } from "@server/logging/tracing";
 import ZipHelper from "@server/utils/ZipHelper";
 import { BaseConverter } from "./BaseConverter";
-import { extractWordCitations, insertWordCitations } from "./WordCitations";
+import {
+  extractWordCitationParts,
+  insertWordCitations,
+} from "./WordCitations";
 
 /** Maximum number of entries a Word document may contain. */
 const DOCX_MAX_ENTRIES = 5000;
@@ -50,10 +53,21 @@ export class DocxConverter extends BaseConverter {
     const parts = await this.readParts(content);
 
     // Paperpile and Zotero citations live in fields, which mammoth flattens.
-    const main = parts.get("word/document.xml")?.toString("utf8");
-    const fields = main ? extractWordCitations(main) : undefined;
-    if (fields && fields.xml !== main) {
-      parts.set("word/document.xml", Buffer.from(fields.xml, "utf8"));
+    const read = (name: string) =>
+      parts.get(`word/${name}.xml`)?.toString("utf8");
+    const main = read("document");
+    const fields = main
+      ? extractWordCitationParts({
+          document: main,
+          footnotes: read("footnotes"),
+          endnotes: read("endnotes"),
+        })
+      : undefined;
+    for (const name of ["document", "footnotes", "endnotes"] as const) {
+      const xml = fields?.[name];
+      if (xml !== undefined && xml !== read(name)) {
+        parts.set(`word/${name}.xml`, Buffer.from(xml, "utf8"));
+      }
     }
 
     const html = await traceFunction({ spanName: "convertToHtml" })(

@@ -188,11 +188,15 @@ const openingBefore = (xml: string, tag: string, at: number) =>
  * a run for a citation, a paragraph for the bibliography (whose entries are
  * dropped, as Outline formats its own).
  *
- * @param xml the document.xml text.
+ * @param xml the document.xml (or footnotes.xml) text.
+ * @param citations collects the references for each placeholder; pass the
+ *   same map for every part of one document.
  * @returns the rewritten xml and the references for each placeholder.
  */
-export function extractWordCitations(xml: string): WordCitations {
-  const citations = new Map<string, CiteItem[]>();
+export function extractWordCitations(
+  xml: string,
+  citations = new Map<string, CiteItem[]>()
+): WordCitations {
   type Field = { begin: number; end: number; code: string };
   const found: Field[] = [];
   const stack: Field[] = [];
@@ -244,6 +248,73 @@ export function extractWordCitations(xml: string): WordCitations {
       out.slice(close + "</w:r>".length);
   }
   return { xml: out, citations };
+}
+
+/** The parts of a Word document that can hold citation fields. */
+export type WordParts = {
+  document: string;
+  footnotes?: string;
+  endnotes?: string;
+};
+
+/**
+ * Replaces the citation fields in a document's text, footnotes and endnotes.
+ * A note that holds only citations, as a note style (e.g. Chicago notes)
+ * writes them, is removed and its citations put where its mark was, as
+ * Outline has no notes; a note with other text keeps it.
+ *
+ * @param parts the document's xml parts.
+ * @returns the rewritten parts and the references for each placeholder.
+ */
+export function extractWordCitationParts(parts: WordParts): WordParts & {
+  citations: Map<string, CiteItem[]>;
+} {
+  const citations = new Map<string, CiteItem[]>();
+  const inlined = new Map<string, string[]>(); // "footnote:1" → placeholders
+  const notes: Partial<WordParts> = {};
+  for (const kind of ["footnote", "endnote"] as const) {
+    const xml = parts[`${kind}s`];
+    if (!xml) {
+      continue;
+    }
+    notes[`${kind}s`] = extractWordCitations(xml, citations).xml.replace(
+      new RegExp(
+        `<w:${kind}\\b[^>]*w:id="(\\d+)"[^>]*>([\\s\\S]*?)</w:${kind}>`,
+        "g"
+      ),
+      (note: string, id: string, body: string) => {
+        const keys = body.match(new RegExp(`${PLACEHOLDER}\\d+X`, "g"));
+        const text = (body.match(/<w:t\b[^>]*>([^<]*)<\/w:t>/g) ?? [])
+          .map((t) => t.replace(/<[^>]+>/g, ""))
+          .join("")
+          .replace(new RegExp(`${PLACEHOLDER}\\d+X`, "g"), "")
+          .trim();
+        if (!keys || text) {
+          return note;
+        }
+        inlined.set(`${kind}:${id}`, keys);
+        return "";
+      }
+    );
+  }
+
+  let document = extractWordCitations(parts.document, citations).xml;
+  for (const [note, keys] of inlined) {
+    const [kind, id] = note.split(":");
+    const at = document.search(
+      new RegExp(`<w:${kind}Reference\\b[^>]*w:id="${id}"`)
+    );
+    const start = at < 0 ? -1 : openingBefore(document, "w:r", at);
+    const close = at < 0 ? -1 : document.indexOf("</w:r>", at);
+    if (start < 0 || close < 0) {
+      continue;
+    }
+    document =
+      document.slice(0, start) +
+      keys.map((key) => `<w:r><w:t>${key}</w:t></w:r>`).join("") +
+      document.slice(close + "</w:r>".length);
+  }
+  return { document, ...notes, citations };
 }
 
 const escapeAttribute = (text: string) =>

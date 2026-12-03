@@ -1,5 +1,9 @@
 import { deflateSync } from "node:zlib";
-import { extractWordCitations, insertWordCitations } from "./WordCitations";
+import {
+  extractWordCitationParts,
+  extractWordCitations,
+  insertWordCitations,
+} from "./WordCitations";
 
 /** A complex field as Word writes it: begin, code runs, separate, text, end. */
 const field = (code: string, display: string) =>
@@ -167,5 +171,45 @@ describe("insertWordCitations", () => {
       )
     ).toEqual(items);
     expect(html).toContain('<div class="bibliography"></div>');
+  });
+});
+
+describe("extractWordCitationParts", () => {
+  const zotero = escape(
+    `ADDIN ZOTERO_ITEM CSL_CITATION ${JSON.stringify({
+      citationItems: [
+        {
+          uris: ["http://zotero.org/users/42/items/ABCD2345"],
+          itemData: { id: 1, title: "A synthetic paper" },
+        },
+      ],
+    })}`
+  );
+  const mark = (id: number) =>
+    `<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="${id}"/></w:r>`;
+  const note = (id: number, runs: string) =>
+    `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/></w:r>${text(" ")}${runs}</w:p></w:footnote>`;
+
+  it("puts a note that is only a citation (a note style) where its mark was", () => {
+    const parts = extractWordCitationParts({
+      document: paragraph(text("Closure") + mark(1) + text(" works.")),
+      footnotes: `<w:footnotes>${note(1, field(zotero, "Doshi et al."))}</w:footnotes>`,
+    });
+    expect(parts.citations.size).toBe(1);
+    const [key] = [...parts.citations.keys()];
+    expect(parts.document).toContain(key);
+    expect(parts.document).not.toContain("footnoteReference");
+    expect(parts.footnotes).not.toContain('w:id="1"');
+  });
+
+  it("keeps a note with its own text, with its citation made live", () => {
+    const parts = extractWordCitationParts({
+      document: paragraph(text("Closure") + mark(2)),
+      footnotes: `<w:footnotes>${note(2, text("See also ") + field(zotero, "Doshi et al."))}</w:footnotes>`,
+    });
+    const [key] = [...parts.citations.keys()];
+    expect(parts.document).toContain("footnoteReference");
+    expect(parts.footnotes).toContain("See also");
+    expect(parts.footnotes).toContain(key);
   });
 });
