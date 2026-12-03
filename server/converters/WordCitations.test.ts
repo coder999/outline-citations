@@ -23,7 +23,7 @@ const escape = (text: string) =>
 const paperpile = (items: object[]) =>
   escape(
     `ADDIN paperpile_citation <clusterId>A1</clusterId><metadata><citation><id>X</id></citation></metadata>` +
-      `<data>${deflateSync(JSON.stringify(items)).toString("base64")}</data> \\* MERGEFORMAT`
+      `<data>${deflateSync(JSON.stringify(items)).toString("base64")}</data> \\* MERGEFORMAT`,
   );
 
 const paragraph = (runs: string) => `<w:p><w:pPr/>${runs}</w:p>`;
@@ -51,9 +51,9 @@ describe("extractWordCitations", () => {
               author: [{ first: "Martin B", last: "Leon" }],
             },
           ]),
-          "1"
+          "1",
         ) +
-        text(".")
+        text("."),
     );
     const { xml: out, citations } = extractWordCitations(xml);
     expect(out).not.toContain("fldChar");
@@ -98,9 +98,9 @@ describe("extractWordCitations", () => {
       paragraph(
         field(
           escape(`ADDIN ZOTERO_ITEM CSL_CITATION ${JSON.stringify(json)}`),
-          "1"
-        )
-      )
+          "1",
+        ),
+      ),
     );
     expect([...citations.values()]).toEqual([
       [
@@ -119,12 +119,73 @@ describe("extractWordCitations", () => {
     ]);
   });
 
+  it("reads EndNote citations, from field data or the field code", () => {
+    const record = (n: number, pages?: string) =>
+      `<Cite><Author>Doe</Author><Year>2020</Year><RecNum>${n}</RecNum>${pages ? `<Pages>${pages}</Pages>` : ""}` +
+      `<record><rec-number>${n}</rec-number><foreign-keys><key app="EN" db-id="testdb">${n}</key></foreign-keys>` +
+      `<ref-type name="Journal Article">17</ref-type><contributors><authors><author>Doe, J. A.</author><author>Group &amp; Co</author></authors></contributors>` +
+      `<titles><title><style face="normal">A synthetic paper</style></title><secondary-title>Synth J</secondary-title></titles>` +
+      `<periodical><full-title>Synthetic Journal</full-title><abbr-1>Synth J</abbr-1></periodical>` +
+      `<pages>1-9</pages><volume>3</volume><number>2</number><dates><year>2020</year></dates>` +
+      `<accession-num>12345678</accession-num><electronic-resource-num>10.1000/synthetic.${n}</electronic-resource-num></record></Cite>`;
+    const data = Buffer.from(
+      `<EndNote>${record(1)}${record(2, "12")}</EndNote>`,
+    ).toString("base64");
+    // Long records: the data is on the field and a nested EN.CITE.DATA field.
+    const withData =
+      `<w:r><w:fldChar w:fldCharType="begin"><w:fldData xml:space="preserve">${data}</w:fldData></w:fldChar></w:r>` +
+      `<w:r><w:instrText> ADDIN EN.CITE </w:instrText></w:r>` +
+      `<w:r><w:fldChar w:fldCharType="begin"><w:fldData xml:space="preserve">${data}</w:fldData></w:fldChar></w:r>` +
+      `<w:r><w:instrText> ADDIN EN.CITE.DATA </w:instrText></w:r>` +
+      `<w:r><w:fldChar w:fldCharType="end"/></w:r>` +
+      `<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>(Doe 2020)</w:t></w:r>` +
+      `<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+    const inline = field(
+      escape(`ADDIN EN.CITE <EndNote>${record(3)}</EndNote>`),
+      "(Doe 2020)",
+    );
+    const { xml: out, citations } = extractWordCitations(
+      paragraph(withData + text(" and ") + inline),
+    );
+    expect(out).not.toContain("fldChar");
+    // Fields are replaced from the end, so the last citation comes first.
+    const [second, first] = [...citations.values()];
+    expect(second.map((i) => i.refId)).toEqual(["endnote-testdb-3"]);
+    expect(first).toEqual([
+      {
+        refId: "endnote-testdb-1",
+        csl: {
+          id: "endnote-testdb-1",
+          type: "article-journal",
+          title: "A synthetic paper",
+          author: [
+            { family: "Doe", given: "J. A." },
+            { literal: "Group & Co" },
+          ],
+          "container-title": "Synthetic Journal",
+          "container-title-short": "Synth J",
+          volume: "3",
+          issue: "2",
+          page: "1-9",
+          DOI: "10.1000/synthetic.1",
+          PMID: "12345678",
+          issued: { "date-parts": [[2020]] },
+        },
+      },
+      expect.objectContaining({
+        refId: "endnote-testdb-2",
+        locator: "12",
+        label: "page",
+      }),
+    ]);
+  });
+
   it("replaces the add-in's reference list with one bibliography", () => {
     const xml =
       paragraph(text("References")) +
       `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>ADDIN paperpile_bibliography &lt;pp-bibliography&gt;x&lt;/pp-bibliography&gt;</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${text("1. First entry")}</w:p>` +
       paragraph(
-        text("2. Second entry") + `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
+        text("2. Second entry") + `<w:r><w:fldChar w:fldCharType="end"/></w:r>`,
       ) +
       paragraph(text("Figures"));
     const { xml: out } = extractWordCitations(xml);
@@ -139,8 +200,8 @@ describe("extractWordCitations", () => {
       field("PAGE", "3") +
         field(
           "ADDIN paperpile_citation &lt;data&gt;not base64&lt;/data&gt;",
-          "(Doe 2020)"
-        )
+          "(Doe 2020)",
+        ),
     );
     const { xml: out, citations } = extractWordCitations(xml);
     expect(out).toBe(xml);
@@ -155,10 +216,10 @@ describe("insertWordCitations", () => {
     ];
     const html = insertWordCitations(
       "<p>Rare OUTLINECITATION0X.</p><p>OUTLINECITATIONBIBLIOGRAPHY</p>",
-      new Map([["OUTLINECITATION0X", items]])
+      new Map([["OUTLINECITATION0X", items]]),
     );
     const span = html.match(
-      /<span class="citation" id="[^"]+" data-items="([^"]*)"><\/span>/
+      /<span class="citation" id="[^"]+" data-items="([^"]*)"><\/span>/,
     );
     expect(span).not.toBeNull();
     expect(
@@ -167,8 +228,8 @@ describe("insertWordCitations", () => {
           .replace(/&quot;/g, '"')
           .replace(/&lt;/g, "<")
           .replace(/&gt;/g, ">")
-          .replace(/&amp;/g, "&")
-      )
+          .replace(/&amp;/g, "&"),
+      ),
     ).toEqual(items);
     expect(html).toContain('<div class="bibliography"></div>');
   });
@@ -181,12 +242,12 @@ describe("insertWordCitations", () => {
         ["OUTLINECITATION1X", [item("b"), item("a")]],
         ["OUTLINECITATION2X", [item("c")]],
         ["OUTLINECITATION3X", [item("d")]],
-      ])
+      ]),
     );
     const clusters = [...html.matchAll(/data-items="([^"]*)"/g)].map((m) =>
       (JSON.parse(m[1].replace(/&quot;/g, '"')) as { refId: string }[]).map(
-        (i) => i.refId
-      )
+        (i) => i.refId,
+      ),
     );
     expect(clusters).toEqual([["a", "b", "c"], ["d"]]);
   });
@@ -201,7 +262,7 @@ describe("extractWordCitationParts", () => {
           itemData: { id: 1, title: "A synthetic paper" },
         },
       ],
-    })}`
+    })}`,
   );
   const mark = (id: number) =>
     `<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="${id}"/></w:r>`;

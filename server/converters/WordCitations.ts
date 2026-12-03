@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
 
 /**
- * Live citations in a Word document, written by the Paperpile or Zotero
+ * Live citations in a Word document, written by the Paperpile, Zotero or EndNote
  * add-in: each is a field whose code carries the cited references' data.
  * Mammoth keeps only a field's display text, so the fields are swapped for
  * placeholders before conversion and for citation nodes after it.
@@ -33,7 +33,7 @@ const unescapeXml = (text: string) =>
     return String.fromCodePoint(
       entity[1].toLowerCase() === "x"
         ? parseInt(entity.slice(2), 16)
-        : parseInt(entity.slice(1), 10)
+        : parseInt(entity.slice(1), 10),
     );
   });
 
@@ -108,7 +108,7 @@ function fromPaperpile(item: PaperpileWordItem): CiteItem {
       refId,
       csl,
       source: item.source_id ? "paperpile" : undefined,
-    })
+    }),
   );
 }
 
@@ -129,7 +129,7 @@ type ZoteroWordItem = {
  */
 function fromZotero(item: ZoteroWordItem): CiteItem {
   const uri = item.uris?.find((u) =>
-    /zotero\.org\/users\/\d+\/items\//.test(u)
+    /zotero\.org\/users\/\d+\/items\//.test(u),
   );
   const match = uri?.match(/users\/(\d+)\/items\/([A-Z0-9]+)/);
   const refId = match
@@ -145,30 +145,124 @@ function fromZotero(item: ZoteroWordItem): CiteItem {
   };
 }
 
+/** An element's text in EndNote XML, without inner tags, or undefined. */
+const endnoteText = (xml: string | undefined, tag: string) => {
+  const inner = xml?.match(
+    new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`),
+  )?.[1];
+  const text = inner && unescapeXml(inner.replace(/<[^>]+>/g, "")).trim();
+  return text || undefined;
+};
+
+const endnoteTypes: Record<string, string> = {
+  "Journal Article": "article-journal",
+  "Electronic Article": "article-journal",
+  Book: "book",
+  "Edited Book": "book",
+  "Book Section": "chapter",
+  "Conference Proceedings": "paper-conference",
+  "Conference Paper": "paper-conference",
+  Thesis: "thesis",
+  Report: "report",
+  "Web Page": "webpage",
+  "Magazine Article": "article-magazine",
+  "Newspaper Article": "article-newspaper",
+};
+
+/**
+ * Converts one EndNote `<Cite>`, with its full `<record>`, to a cite item.
+ * EndNote has no API to link to, so the reference is a snapshot only.
+ *
+ * @param cite the `<Cite>` element's XML.
+ * @returns the cite item.
+ */
+function fromEndNote(cite: string): CiteItem {
+  const record = cite.match(/<record>([\s\S]*?)<\/record>/)?.[1] ?? "";
+  const db = record.match(/<key\b[^>]*db-id="([^"]+)"/)?.[1] ?? "";
+  const refId = `endnote-${db}-${endnoteText(record, "rec-number") ?? endnoteText(cite, "RecNum")}`;
+  const authors = (record.match(/<author\b[^>]*>[\s\S]*?<\/author>/g) ?? [])
+    .map((a) => endnoteText(a, "author") ?? "")
+    .filter(Boolean)
+    .map((name) => {
+      const [family, given] = name.split(/,\s*/, 2);
+      return given === undefined ? { literal: name } : { family, given };
+    });
+  const year = parseInt(endnoteText(record, "year") ?? "", 10);
+  const doi = endnoteText(record, "electronic-resource-num")?.replace(
+    /^(doi:\s*|https?:\/\/(dx\.)?doi\.org\/)/i,
+    "",
+  );
+  const pmid = endnoteText(record, "accession-num");
+  const pages = endnoteText(cite, "Pages");
+  const csl: CslItem = {
+    id: refId,
+    type:
+      endnoteTypes[record.match(/<ref-type\b[^>]*name="([^"]+)"/)?.[1] ?? ""] ??
+      "article-journal",
+    title: endnoteText(record, "title"),
+    author: authors.length ? authors : undefined,
+    "container-title":
+      endnoteText(
+        record.match(/<periodical>[\s\S]*?<\/periodical>/)?.[0],
+        "full-title",
+      ) ?? endnoteText(record, "secondary-title"),
+    "container-title-short": endnoteText(
+      record.match(/<periodical>[\s\S]*?<\/periodical>/)?.[0],
+      "abbr-1",
+    ),
+    volume: endnoteText(record, "volume"),
+    issue: endnoteText(record, "number"),
+    page: endnoteText(record, "pages"),
+    DOI: doi && /^10\./.test(doi) ? doi : undefined,
+    PMID: pmid && /^\d+$/.test(pmid) ? pmid : undefined,
+    ISBN: endnoteText(record, "isbn"),
+    URL: endnoteText(record, "url"),
+    issued: isNaN(year) ? undefined : { "date-parts": [[year]] },
+  };
+  return JSON.parse(
+    JSON.stringify({
+      refId,
+      csl,
+      ...(pages ? { locator: pages, label: "page" } : {}),
+    }),
+  );
+}
+
 /**
  * Reads a field code's cited references.
  *
  * @param code the field code, unescaped.
+ * @param data the field's binary data (EndNote keeps long records there).
  * @returns the references, "bibliography", or undefined for other fields.
  */
-function parseField(code: string): CiteItem[] | "bibliography" | undefined {
+function parseField(
+  code: string,
+  data = "",
+): CiteItem[] | "bibliography" | undefined {
   const field = code.trim();
-  if (/^ADDIN (paperpile_bibliography|ZOTERO_BIBL)\b/.test(field)) {
+  if (/^ADDIN (paperpile_bibliography|ZOTERO_BIBL|EN\.REFLIST)\b/.test(field)) {
     return "bibliography";
   }
   try {
+    if (/^ADDIN EN\.CITE\b/.test(field)) {
+      const xml = field.includes("<EndNote>")
+        ? field
+        : Buffer.from(data.replace(/\s/g, ""), "base64").toString("utf8");
+      const cites = xml.match(/<Cite\b[\s\S]*?<\/Cite>/g) ?? [];
+      return cites.length ? cites.map(fromEndNote) : undefined;
+    }
     if (field.startsWith("ADDIN paperpile_citation")) {
       const data = field.match(/<data>([\s\S]*?)<\/data>/)?.[1];
       const items = data
         ? (JSON.parse(
-            inflateSync(Buffer.from(data, "base64")).toString("utf8")
+            inflateSync(Buffer.from(data, "base64")).toString("utf8"),
           ) as PaperpileWordItem[])
         : [];
       return items.length ? items.map(fromPaperpile) : undefined;
     }
     if (field.startsWith("ADDIN ZOTERO_ITEM")) {
       const json = JSON.parse(
-        field.slice(field.indexOf("{"), field.lastIndexOf("}") + 1)
+        field.slice(field.indexOf("{"), field.lastIndexOf("}") + 1),
       ) as { citationItems?: ZoteroWordItem[] };
       const items = json.citationItems ?? [];
       return items.length ? items.map(fromZotero) : undefined;
@@ -195,16 +289,16 @@ const openingBefore = (xml: string, tag: string, at: number) =>
  */
 export function extractWordCitations(
   xml: string,
-  citations = new Map<string, CiteItem[]>()
+  citations = new Map<string, CiteItem[]>(),
 ): WordCitations {
-  type Field = { begin: number; end: number; code: string };
+  type Field = { begin: number; end: number; code: string; data: string };
   const found: Field[] = [];
   const stack: Field[] = [];
   const tokens =
-    /<w:fldChar\b[^>]*w:fldCharType="(begin|separate|end)"[^>]*\/?>|<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>/g;
+    /<w:fldChar\b[^>]*w:fldCharType="(begin|separate|end)"[^>]*\/?>|<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>|<w:fldData\b[^>]*>([\s\S]*?)<\/w:fldData>/g;
   for (let m = tokens.exec(xml); m; m = tokens.exec(xml)) {
     if (m[1] === "begin") {
-      stack.push({ begin: m.index, end: -1, code: "" });
+      stack.push({ begin: m.index, end: -1, code: "", data: "" });
     } else if (m[1] === "end") {
       const field = stack.pop();
       if (field && !stack.length) {
@@ -212,13 +306,16 @@ export function extractWordCitations(
       }
     } else if (m[2] !== undefined && stack.length === 1) {
       stack[0].code += m[2];
+    } else if (m[3] !== undefined && stack.length && !stack[0].data) {
+      // EndNote writes the record on the field, or on a field nested in it.
+      stack[0].data = m[3];
     }
   }
 
   // From the last field back, so earlier positions stay valid.
   let out = xml;
   for (const field of found.reverse()) {
-    const parsed = parseField(unescapeXml(field.code));
+    const parsed = parseField(unescapeXml(field.code), field.data);
     if (!parsed) {
       continue;
     }
@@ -280,7 +377,7 @@ export function extractWordCitationParts(parts: WordParts): WordParts & {
     notes[`${kind}s`] = extractWordCitations(xml, citations).xml.replace(
       new RegExp(
         `<w:${kind}\\b[^>]*w:id="(\\d+)"[^>]*>([\\s\\S]*?)</w:${kind}>`,
-        "g"
+        "g",
       ),
       (note: string, id: string, body: string) => {
         const keys = body.match(new RegExp(`${PLACEHOLDER}\\d+X`, "g"));
@@ -294,7 +391,7 @@ export function extractWordCitationParts(parts: WordParts): WordParts & {
         }
         inlined.set(`${kind}:${id}`, keys);
         return "";
-      }
+      },
     );
   }
 
@@ -302,7 +399,7 @@ export function extractWordCitationParts(parts: WordParts): WordParts & {
   for (const [note, keys] of inlined) {
     const [kind, id] = note.split(":");
     const at = document.search(
-      new RegExp(`<w:${kind}Reference\\b[^>]*w:id="${id}"`)
+      new RegExp(`<w:${kind}Reference\\b[^>]*w:id="${id}"`),
     );
     const start = at < 0 ? -1 : openingBefore(document, "w:r", at);
     const close = at < 0 ? -1 : document.indexOf("</w:r>", at);
@@ -334,12 +431,12 @@ const escapeAttribute = (text: string) =>
  */
 export function insertWordCitations(
   html: string,
-  citations: Map<string, CiteItem[]>
+  citations: Map<string, CiteItem[]>,
 ): string {
   return html
     .replace(
       new RegExp(`<p>${BIBLIOGRAPHY}</p>`, "g"),
-      '<div class="bibliography"></div>'
+      '<div class="bibliography"></div>',
     )
     .replace(
       // Citations side by side (¹²³) become one, which the style can
@@ -349,11 +446,12 @@ export function insertWordCitations(
         const items = (run.match(new RegExp(`${PLACEHOLDER}\\d+X`, "g")) ?? [])
           .flatMap((key) => citations.get(key) ?? [])
           .filter(
-            (item, i, all) => all.findIndex((o) => o.refId === item.refId) === i
+            (item, i, all) =>
+              all.findIndex((o) => o.refId === item.refId) === i,
           );
         return items.length
           ? `<span class="citation" id="${uuidv4()}" data-items="${escapeAttribute(JSON.stringify(items))}"></span>`
           : run;
-      }
+      },
     );
 }
