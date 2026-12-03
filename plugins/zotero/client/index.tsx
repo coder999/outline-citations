@@ -1,8 +1,9 @@
 import { LibraryIcon } from "outline-icons";
-import { createLazyComponent } from "~/components/LazyLoad";
 import { Hook, PluginManager } from "~/utils/PluginManager";
 import config from "../plugin.json";
 import {
+  zoteroConnect,
+  zoteroDisconnect,
   zoteroGetItems,
   zoteroSave,
   zoteroSearch,
@@ -17,21 +18,12 @@ PluginManager.add([
   },
   {
     ...config,
-    type: Hook.Settings,
-    value: {
-      group: "Account",
-      icon: LibraryIcon,
-      description: "Cite references from your Zotero library.",
-      component: createLazyComponent(() => import("./Settings")),
-      enabled: () => true,
-    },
-  },
-  {
-    ...config,
     type: Hook.CitationProvider,
     value: {
       name: "Zotero",
-      isConnected: () => zoteroStatus(),
+      isConnected: zoteroStatus,
+      connect: zoteroConnect,
+      disconnect: zoteroDisconnect,
       search: zoteroSearch,
       getItems: zoteroGetItems,
       save: zoteroSave,

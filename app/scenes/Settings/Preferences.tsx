@@ -23,7 +23,6 @@ import usePolicy from "~/hooks/usePolicy";
 import useStores from "~/hooks/useStores";
 import UserDelete from "../UserDelete";
 import { AutoLaunchSetting } from "./components/AutoLaunchSetting";
-import { CitationSaveSetting } from "./components/CitationSaveSetting";
 import SettingRow from "./components/SettingRow";
 import { SettingsSection } from "./components/SettingsSection";
 
@@ -337,7 +336,6 @@ function Preferences() {
             labelHidden
           />
         </SettingRow>
-        <CitationSaveSetting />
       </SettingsSection>
 
       {can.delete && (

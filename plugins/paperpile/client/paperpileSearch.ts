@@ -62,3 +62,19 @@ export async function paperpileSave(
   });
   return res.data as (CslItem | undefined)[];
 }
+
+/**
+ * Connects the user's Paperpile library with an API key.
+ *
+ * @param apiKey the key.
+ */
+export async function paperpileConnect(apiKey: string): Promise<void> {
+  await client.post("/paperpile.connect", { apiKey });
+  await paperpileStatus(true);
+}
+
+/** Disconnects the user's Paperpile library. */
+export async function paperpileDisconnect(): Promise<void> {
+  await client.post("/paperpile.disconnect");
+  await paperpileStatus(true);
+}

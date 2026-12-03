@@ -1,29 +1,23 @@
 import { observer } from "mobx-react";
-import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { UserPreference } from "@shared/types";
 import { InputSelect } from "~/components/InputSelect";
 import useCurrentUser from "~/hooks/useCurrentUser";
-import { connectedCitationLibraries } from "~/utils/PluginManager";
-import SettingRow from "./SettingRow";
+import SettingRow from "~/scenes/Settings/components/SettingRow";
 
 /**
- * Which library cited online papers are saved to. Shown only when a citation
- * library is connected; with none chosen, the first connected one is used.
+ * Which library cited online papers are saved to; with none chosen, the
+ * first connected one is used.
  */
-export const CitationSaveSetting = observer(function CitationSaveSetting_() {
+export const CitationSaveSetting = observer(function CitationSaveSetting_({
+  libraries,
+}: {
+  /** The connected libraries, from connectedCitationLibraries. */
+  libraries: string[];
+}) {
   const { t } = useTranslation();
   const user = useCurrentUser();
-  const [libraries, setLibraries] = React.useState<string[]>([]);
-
-  React.useEffect(() => {
-    void connectedCitationLibraries().then(setLibraries);
-  }, []);
-
-  if (!libraries.length) {
-    return null;
-  }
   const stored = user.getPreference(UserPreference.CitationSaveTo);
   const value =
     stored === "off" || libraries.some((name) => name.toLowerCase() === stored)

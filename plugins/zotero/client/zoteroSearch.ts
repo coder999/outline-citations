@@ -62,3 +62,19 @@ export async function zoteroSave(
   });
   return res.data as (CslItem | undefined)[];
 }
+
+/**
+ * Connects the user's Zotero library with an API key.
+ *
+ * @param apiKey the key.
+ */
+export async function zoteroConnect(apiKey: string): Promise<void> {
+  await client.post("/zotero.connect", { apiKey });
+  await zoteroStatus(true);
+}
+
+/** Disconnects the user's Zotero library. */
+export async function zoteroDisconnect(): Promise<void> {
+  await client.post("/zotero.disconnect");
+  await zoteroStatus(true);
+}

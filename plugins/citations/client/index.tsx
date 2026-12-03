@@ -1,6 +1,7 @@
-import { DocumentIcon, RestoreIcon } from "outline-icons";
+import { DocumentIcon, AcademicCapIcon, RestoreIcon } from "outline-icons";
 import { toast } from "sonner";
 import { createAction } from "~/actions";
+import { createLazyComponent } from "~/components/LazyLoad";
 import { ActiveDocumentSection } from "~/actions/sections";
 import { Hook, PluginManager } from "~/utils/PluginManager";
 import config from "../plugin.json";
@@ -9,6 +10,19 @@ import CitationRender from "./CitationRender";
 import { editors, updateFromLibrary } from "./updateFromLibrary";
 
 PluginManager.add([
+  {
+    ...config,
+    type: Hook.Settings,
+    value: {
+      group: "Account",
+      after: "Preferences",
+      icon: AcademicCapIcon,
+      description:
+        "Connect Paperpile or Zotero and choose where cited papers are saved.",
+      component: createLazyComponent(() => import("./Settings")),
+      enabled: () => true,
+    },
+  },
   {
     ...config,
     type: Hook.EditorExtension,

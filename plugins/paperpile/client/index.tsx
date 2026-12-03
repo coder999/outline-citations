@@ -1,8 +1,9 @@
 import { BookmarkIcon } from "outline-icons";
-import { createLazyComponent } from "~/components/LazyLoad";
 import { Hook, PluginManager } from "~/utils/PluginManager";
 import config from "../plugin.json";
 import {
+  paperpileConnect,
+  paperpileDisconnect,
   paperpileGetItems,
   paperpileSave,
   paperpileSearch,
@@ -17,21 +18,12 @@ PluginManager.add([
   },
   {
     ...config,
-    type: Hook.Settings,
-    value: {
-      group: "Account",
-      icon: BookmarkIcon,
-      description: "Cite references from your Paperpile library.",
-      component: createLazyComponent(() => import("./Settings")),
-      enabled: () => true,
-    },
-  },
-  {
-    ...config,
     type: Hook.CitationProvider,
     value: {
       name: "Paperpile",
-      isConnected: () => paperpileStatus(),
+      isConnected: paperpileStatus,
+      connect: paperpileConnect,
+      disconnect: paperpileDisconnect,
       search: paperpileSearch,
       getItems: paperpileGetItems,
       save: paperpileSave,

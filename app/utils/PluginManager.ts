@@ -97,8 +97,12 @@ type PluginValueMap = {
   [Hook.CitationProvider]: {
     /** The name shown with its results, e.g. "Paperpile". */
     name: string;
-    /** Whether the current user has connected this provider. */
-    isConnected: () => Promise<boolean>;
+    /** Whether the current user has connected this provider; cached unless refreshed. */
+    isConnected: (refresh?: boolean) => Promise<boolean>;
+    /** Stores the user's API key for this provider; rejects a key it refuses. */
+    connect: (apiKey: string) => Promise<void>;
+    /** Removes the user's key. */
+    disconnect: () => Promise<void>;
     /** Searches the user's references; an empty query lists recent ones. */
     search: (query: string) => Promise<CslItem[]>;
     /** Fetches references by their CSL id, skipping deleted ones. */
