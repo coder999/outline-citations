@@ -29,9 +29,10 @@ interface DocxArchive {
  * Mammoth accepts an opened archive in place of a buffer, which its own tests
  * use, but its types do not include this input.
  */
-const convertArchiveToHtml = mammoth.convertToHtml as unknown as (input: {
-  file: DocxArchive;
-}) => Promise<{ value: string }>;
+const convertArchiveToHtml = mammoth.convertToHtml as unknown as (
+  input: { file: DocxArchive },
+  options?: { styleMap?: string[] }
+) => Promise<{ value: string }>;
 
 /**
  * Converts Word (.docx) files to HTML.
@@ -154,7 +155,11 @@ export class DocxConverter extends BaseConverter {
     };
 
     try {
-      const { value } = await convertArchiveToHtml({ file });
+      // Word's Title style is the document's title, as Outline exports it.
+      const { value } = await convertArchiveToHtml(
+        { file },
+        { styleMap: ["p[style-name='Title'] => h1:fresh"] }
+      );
       return value;
     } catch {
       throw FileImportError("The Word document could not be read");

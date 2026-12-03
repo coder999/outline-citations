@@ -23,6 +23,8 @@ type ImportResult = {
   text: string;
   title: string;
   state: Buffer;
+  /** The converted document, which keeps what markdown text cannot (e.g. citation data). */
+  content: ProsemirrorData;
 };
 
 /**
@@ -99,9 +101,10 @@ async function documentImporter({
 
   // Truncate title and validate size
   title = truncate(title, { length: DocumentValidation.maxTitleLength });
-  const state = convertToState(processedDoc.toJSON() as ProsemirrorData, title);
+  const data = processedDoc.toJSON() as ProsemirrorData;
+  const state = convertToState(data, title);
 
-  return { text, state, title, icon };
+  return { text, state, content: data, title, icon };
 }
 
 export default traceFunction({

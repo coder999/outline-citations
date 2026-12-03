@@ -95,7 +95,7 @@ export default class DocumentImportTask extends BaseTask<Props> {
       // Run document conversion and image downloading outside a transaction
       const ctx = createContext({ user, authType, ip });
 
-      const { text, state, title, icon } = await documentImporter({
+      const { text, state, content, title, icon } = await documentImporter({
         user,
         fileName: sourceMetadata.fileName,
         mimeType: sourceMetadata.mimeType,
@@ -120,6 +120,7 @@ export default class DocumentImportTask extends BaseTask<Props> {
             ownerIds: attributes?.ownerIds,
             text,
             state,
+            content,
             publish,
             collectionId,
             parentDocumentId,

@@ -100,6 +100,24 @@ describe("documentImporter", () => {
     expect(response.text).not.toContain("data:application/pdf");
   });
 
+  it("keeps citation data that markdown text cannot hold", async () => {
+    const user = await buildUser();
+    const items = [{ refId: "a", csl: { id: "a", title: "A synthetic paper" } }];
+    const html = `<p>Rare<span class="citation" id="c1" data-items='${JSON.stringify(items)}'></span></p>`;
+
+    const response = await sequelize.transaction((transaction) =>
+      documentImporter({
+        user,
+        mimeType: "text/html",
+        fileName: "cited.html",
+        content: html,
+        ctx: createContext({ user, transaction }),
+      })
+    );
+
+    expect(JSON.stringify(response.content)).toContain("A synthetic paper");
+  });
+
   it("should not strip content after period in title", async () => {
     const user = await buildUser();
     const fileName = "01. test";
