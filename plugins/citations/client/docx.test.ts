@@ -295,4 +295,50 @@ describe("paperpileStyle", () => {
       "paperpile-styleFile": "american-medical-association.csl",
     });
   });
+  it("embeds images, fit to the page, and labels one that cannot load", async () => {
+    const image = (src: string, attrs = {}) => ({
+      type: "image",
+      attrs: { src, alt: `Figure ${src}`, ...attrs },
+    });
+    const bytes = await buildDocx({
+      title: "Images",
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [image("a"), image("b", { width: 100, height: 50 })],
+          },
+          { type: "paragraph", content: [image("missing")] },
+        ],
+      },
+      styleId: "american-medical-association",
+      styleTitle: "AMA",
+      mode: CitationFieldMode.Plain,
+      loadImage: async (src) =>
+        src === "missing"
+          ? undefined
+          : {
+              data: new Uint8Array([1, 2, 3]),
+              extension: "png",
+              width: 2000,
+              height: 1000,
+            },
+    });
+    const files = unzipSync(bytes);
+    expect(files["word/media/image1.png"]).toEqual(new Uint8Array([1, 2, 3]));
+    expect(files["word/media/image2.png"]).toBeDefined();
+    const xml = strFromU8(files["word/document.xml"]);
+    // 2000 px is wider than the page: 6.5 inches, half as tall.
+    expect(xml).toContain('<wp:extent cx="5943600" cy="2971800"/>');
+    // The editor's size: 100 × 50 px.
+    expect(xml).toContain('<wp:extent cx="952500" cy="476250"/>');
+    expect(xml).toContain("[Figure missing]");
+    expect(strFromU8(files["word/_rels/document.xml.rels"])).toContain(
+      'Target="media/image1.png"',
+    );
+    expect(strFromU8(files["[Content_Types].xml"])).toContain(
+      'Extension="png"',
+    );
+  });
 });

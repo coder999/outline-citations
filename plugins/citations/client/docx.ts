@@ -41,7 +41,76 @@ type Options = {
   /** The style's display name, for Paperpile's style setting. */
   styleTitle: string;
   mode: CitationFieldMode;
+  /** Loads an image for embedding; defaults to fetching it in the browser. */
+  loadImage?: (src: string) => Promise<LoadedImage | undefined>;
 };
+
+/** An image's bytes, as PNG, JPEG or GIF, and its size in pixels. */
+export type LoadedImage = {
+  data: Uint8Array;
+  extension: "png" | "jpeg" | "gif";
+  width: number;
+  height: number;
+};
+
+/**
+ * Fetches an image with the user's session and reads its size. Formats Word
+ * may not show (SVG, WebP) are redrawn as PNG.
+ *
+ * @param src the image's URL.
+ * @returns the image, or undefined if it cannot be loaded.
+ */
+async function fetchImage(src: string): Promise<LoadedImage | undefined> {
+  try {
+    const res = await fetch(src);
+    if (!res.ok) {
+      return undefined;
+    }
+    const blob = await res.blob();
+    const bitmap = await createImageBitmap(blob);
+    const { width, height } = bitmap;
+    const native = {
+      "image/png": "png",
+      "image/jpeg": "jpeg",
+      "image/gif": "gif",
+    } as const;
+    const extension = native[blob.type as keyof typeof native];
+    if (extension) {
+      bitmap.close();
+      return {
+        data: new Uint8Array(await blob.arrayBuffer()),
+        extension,
+        width,
+        height,
+      };
+    }
+    const canvas = new OffscreenCanvas(width, height);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const png = await canvas.convertToBlob({ type: "image/png" });
+    return {
+      data: new Uint8Array(await png.arrayBuffer()),
+      extension: "png",
+      width,
+      height,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Each image's `src` in the document. */
+function imageSources(node: PMNode, out = new Set<string>()): Set<string> {
+  if (node.type === "image" && typeof node.attrs?.src === "string") {
+    out.add(node.attrs.src);
+  }
+  node.content?.forEach((child) => imageSources(child, out));
+  return out;
+}
+
+/** EMUs per pixel at 96 dpi, and the text width of a Letter page with 1" margins. */
+const EMU_PER_PX = 9525;
+const MAX_WIDTH_EMU = 6.5 * 914400;
 
 const esc = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -414,10 +483,13 @@ class BodyWriter {
   private rels: string[] = [];
   private nums: string[] = [];
   private citationIndex = 0;
+  /** Embedded images, by part name under word/. */
+  readonly media = new Map<string, Uint8Array>();
 
   constructor(
     private fields: FieldWriter,
     private formatted: Awaited<ReturnType<typeof formatDocument>>,
+    private images: Map<string, LoadedImage>,
   ) {}
 
   /** Hyperlink relationships, for document.xml.rels. */
@@ -471,6 +543,8 @@ class BodyWriter {
                 )
               : run(`[${items.map((i) => `@${citeKey(i)}`).join("; ")}]`);
           }
+          case "image":
+            return this.image(node);
           case "mention":
             return run(String(node.attrs?.label ?? ""));
           case "emoji":
@@ -482,6 +556,37 @@ class BodyWriter {
         }
       })
       .join("");
+  }
+
+  /** An image as an inline picture, or its label if it could not load. */
+  private image(node: PMNode): string {
+    const alt = String(node.attrs?.alt ?? "");
+    const image = this.images.get(String(node.attrs?.src));
+    if (!image) {
+      return run(`[${alt || "image"}]`, { italic: true });
+    }
+    const n = this.media.size + 1;
+    const name = `media/image${n}.${image.extension}`;
+    this.media.set(name, image.data);
+    const rid = `rIdImage${n}`;
+    this.rels.push(
+      `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`,
+    );
+    // The size shown in the editor if set, else the image's own, fit to the page.
+    const w = Number(node.attrs?.width) || image.width;
+    const h = Number(node.attrs?.height) || (image.height * w) / image.width;
+    const scale = Math.min(1, MAX_WIDTH_EMU / (w * EMU_PER_PX));
+    const cx = Math.round(w * EMU_PER_PX * scale);
+    const cy = Math.round(h * EMU_PER_PX * scale);
+    return (
+      `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>` +
+      `<wp:docPr id="${n}" name="Picture ${n}" descr="${attr(alt)}"/>` +
+      `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+      `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.${image.extension}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+      `<pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+      `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
+      `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
+    );
   }
 
   private text(node: PMNode): string {
@@ -586,7 +691,6 @@ class BodyWriter {
         return this.table(node);
       case "bibliography":
         return this.bibliography();
-      case "image":
       case "video":
       case "attachment":
       case "embed": {
@@ -658,7 +762,7 @@ class BodyWriter {
 }
 
 const W_NS =
-  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles ${W_NS}>
@@ -697,7 +801,17 @@ const levels = (ordered: boolean) =>
 export async function buildDocx(options: Options): Promise<Uint8Array> {
   const formatted = await formatDocument(options.doc, options.styleId);
   const fields = fieldWriter(options);
-  const writer = new BodyWriter(fields, formatted);
+  const loadImage = options.loadImage ?? fetchImage;
+  const images = new Map<string, LoadedImage>();
+  await Promise.all(
+    [...imageSources(options.doc)].map(async (src) => {
+      const image = await loadImage(src);
+      if (image) {
+        images.set(src, image);
+      }
+    }),
+  );
+  const writer = new BodyWriter(fields, formatted, images);
   const body =
     `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>${run(options.title)}</w:p>` +
     writer.blocks(options.doc.content);
@@ -722,7 +836,7 @@ export async function buildDocx(options: Options): Promise<Uint8Array> {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rel("rIdStyles", "styles", "styles.xml")}${rel("rIdSettings", "settings", "settings.xml")}${rel("rIdNumbering", "numbering", "numbering.xml")}${writer.relationships.join("")}</Relationships>`;
 
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
 
   const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
@@ -739,5 +853,8 @@ export async function buildDocx(options: Options): Promise<Uint8Array> {
     "word/settings.xml": strToU8(settings),
     "word/numbering.xml": strToU8(numbering),
     "docProps/core.xml": strToU8(core),
+    ...Object.fromEntries(
+      [...writer.media].map(([name, data]) => [`word/${name}`, data]),
+    ),
   });
 }
