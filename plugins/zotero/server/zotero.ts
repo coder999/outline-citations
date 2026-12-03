@@ -1,6 +1,7 @@
 import type { CslItem } from "@shared/editor/lib/citations";
 import fetch from "@server/utils/fetch";
 import { normalizeZoteroCsl } from "../shared/normalize";
+import { cslToZotero } from "../shared/toZotero";
 
 const BASE = "https://api.zotero.org";
 
@@ -88,5 +89,37 @@ export class Zotero {
       `/users/${userId}/items?format=csljson&itemKey=${keys.map(encodeURIComponent).join(",")}`,
     );
     return res.items.map((item) => normalizeZoteroCsl(item, userId));
+  }
+
+  /**
+   * Adds papers to the library as new items.
+   *
+   * @param items CSL-JSON papers, e.g. from online search.
+   * @returns the new library item for each paper, in the same order;
+   * undefined where Zotero refused one.
+   */
+  async save(items: CslItem[]): Promise<(CslItem | undefined)[]> {
+    const userId = await this.userId();
+    const res = await fetch(`${BASE}/users/${userId}/items`, {
+      method: "POST",
+      headers: {
+        "Zotero-API-Key": this.key,
+        "Zotero-API-Version": "3",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(items.map(cslToZotero)),
+    });
+    if (!res.ok) {
+      throw new Error(`Zotero ${res.status}`);
+    }
+    const { successful = {} } = (await res.json()) as {
+      successful?: Record<string, { key: string }>;
+    };
+    const keys = items.map((_item, i) => successful[String(i)]?.key);
+    const created = await this.getItems(
+      keys.flatMap((key) => (key ? [`${userId}/${key}`] : [])),
+    );
+    const byId = new Map(created.map((item) => [item.id, item]));
+    return keys.map((key) => (key ? byId.get(`${userId}/${key}`) : undefined));
   }
 }

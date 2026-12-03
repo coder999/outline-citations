@@ -77,4 +77,44 @@ export class Paperpile {
     );
     return refs.flatMap((ref) => (ref ? [paperpileToCsl(ref)] : []));
   }
+
+  /**
+   * Adds papers to the library by DOI; Paperpile fills in the metadata.
+   *
+   * ponytail: papers without a DOI, or already in the library ("duplicate"),
+   * come back undefined and stay cited from online search.
+   *
+   * @param items CSL-JSON papers, e.g. from online search.
+   * @returns the new library reference for each item, in the same order.
+   */
+  async save(items: CslItem[]): Promise<(CslItem | undefined)[]> {
+    const dois = items.flatMap((item) => (item.DOI ? [String(item.DOI)] : []));
+    if (!dois.length) {
+      return items.map(() => undefined);
+    }
+    const res = await fetch(`${BASE}/references/save`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ dois }),
+    });
+    if (!res.ok) {
+      throw new Error(`Paperpile ${res.status}`);
+    }
+    const body = (await res.json()) as {
+      dois?: { doi: string; status: string; reference?: PaperpileReference }[];
+    };
+    const saved = new Map(
+      (body.dois ?? []).flatMap((entry) =>
+        entry.status === "created" && entry.reference
+          ? [[entry.doi.toLowerCase(), paperpileToCsl(entry.reference)]]
+          : [],
+      ),
+    );
+    return items.map((item) =>
+      item.DOI ? saved.get(String(item.DOI).toLowerCase()) : undefined,
+    );
+  }
 }

@@ -1,4 +1,5 @@
 import type { CslItem } from "@shared/editor/lib/citations";
+import type { JSONObject } from "@shared/types";
 import { client } from "~/utils/ApiClient";
 
 let status: Promise<boolean> | undefined;
@@ -45,4 +46,19 @@ export async function zoteroGetItems(ids: string[]): Promise<CslItem[]> {
     out.push(...(res.data as CslItem[]));
   }
   return out;
+}
+
+/**
+ * Adds papers (e.g. from online search) to the user's Zotero library.
+ *
+ * @param items CSL-JSON papers.
+ * @returns the new library item for each, in order; undefined if not added.
+ */
+export async function zoteroSave(
+  items: CslItem[],
+): Promise<(CslItem | undefined)[]> {
+  const res = await client.post("/zotero.save", {
+    items: items as JSONObject[],
+  });
+  return res.data as (CslItem | undefined)[];
 }

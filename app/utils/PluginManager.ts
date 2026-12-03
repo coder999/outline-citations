@@ -103,6 +103,8 @@ type PluginValueMap = {
     search: (query: string) => Promise<CslItem[]>;
     /** Fetches references by their CSL id, skipping deleted ones. */
     getItems?: (ids: string[]) => Promise<CslItem[]>;
+    /** Adds papers to the library; returns each new item, in order. */
+    save?: (items: CslItem[]) => Promise<(CslItem | undefined)[]>;
   };
   /** An extra format in the document's Export menu. */
   [Hook.ExportAction]: ActionVariant;

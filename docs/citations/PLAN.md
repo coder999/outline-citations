@@ -130,6 +130,8 @@ Estimates are rough agent-hours. Each milestone ends on the test instance with a
 | M3 | `.docx` export: document body plus Paperpile, Zotero and plain citation modes, export dialog; verified in desktop Word with both add-ins | 12–16 h |
 | M4 | Zotero provider, Crossref/PubMed online search with save-to-library, DOI/PMID dedupe, polish, upstream-ready tests, docs | 14–20 h |
 
+**Save to library** (M4): when an online paper is ticked, the picker footer offers "Save online papers to: Don't save / Paperpile / Zotero" (off by default, remembered per browser). On insert, each online paper is added to that library first and the citation points at the new library copy, so Word export links it and "Update from library" covers it. Paperpile: `POST /v1/references/save {dois}` (Paperpile fetches the metadata; a paper already there comes back `duplicate` and stays cited from online; papers without a DOI are not saved). Zotero: `POST /users/{id}/items` with each paper mapped to a journalArticle (`plugins/zotero/shared/toZotero.ts`). Paperpile's search index lags a new reference by a little; its recent list does not.
+
 **"Update from library"** (moved from M2 to M4) is under Document options → Citation style. It asks each connected provider for the cited references by id (`paperpile.items`, `zotero.items`) and replaces the stored snapshots that changed. References from online search, or no longer in the library, are left as they are.
 
 Upstream sequencing, if #14846 gets a positive answer:

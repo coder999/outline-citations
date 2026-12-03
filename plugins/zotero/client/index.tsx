@@ -2,7 +2,12 @@ import { LibraryIcon } from "outline-icons";
 import { createLazyComponent } from "~/components/LazyLoad";
 import { Hook, PluginManager } from "~/utils/PluginManager";
 import config from "../plugin.json";
-import { zoteroGetItems, zoteroSearch, zoteroStatus } from "./zoteroSearch";
+import {
+  zoteroGetItems,
+  zoteroSave,
+  zoteroSearch,
+  zoteroStatus,
+} from "./zoteroSearch";
 
 PluginManager.add([
   {
@@ -29,6 +34,7 @@ PluginManager.add([
       isConnected: () => zoteroStatus(),
       search: zoteroSearch,
       getItems: zoteroGetItems,
+      save: zoteroSave,
     },
   },
 ]);

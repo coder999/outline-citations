@@ -25,3 +25,15 @@ export const PaperpileItemsSchema = BaseSchema.extend({
 });
 
 export type PaperpileItemsReq = z.infer<typeof PaperpileItemsSchema>;
+
+export const PaperpileSaveSchema = BaseSchema.extend({
+  body: z.object({
+    /** CSL-JSON papers to add to the library. */
+    items: z
+      .array(z.object({ id: z.string() }).passthrough())
+      .min(1)
+      .max(20),
+  }),
+});
+
+export type PaperpileSaveReq = z.infer<typeof PaperpileSaveSchema>;

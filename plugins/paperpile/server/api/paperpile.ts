@@ -90,4 +90,21 @@ router.post(
   },
 );
 
+router.post(
+  "paperpile.save",
+  auth(),
+  validate(T.PaperpileSaveSchema),
+  async (ctx: Context<T.PaperpileSaveReq>) => {
+    const authentication = await findAuth(ctx.auth.user.id);
+    if (!authentication) {
+      throw ValidationError("Paperpile is not connected");
+    }
+    ctx.body = {
+      data: await new Paperpile(authentication.token).save(
+        ctx.input.body.items,
+      ),
+    };
+  },
+);
+
 export default router;

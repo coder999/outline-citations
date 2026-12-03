@@ -137,3 +137,36 @@ describe("#paperpile.disconnect", () => {
     expect((await status.json()).data.connected).toBe(false);
   });
 });
+
+describe("#paperpile.save", () => {
+  it("adds papers by DOI and returns the new references in order", async () => {
+    msw.use(
+      http.post(`${API}/references/save`, async ({ request }) => {
+        const { dois } = (await request.json()) as { dois: string[] };
+        return HttpResponse.json({
+          dois: dois.map((doi) =>
+            doi.toLowerCase() === "10.1000/new"
+              ? { doi, status: "created", reference: { ...reference, doi } }
+              : { doi, status: "duplicate" },
+          ),
+        });
+      }),
+    );
+    const user = await connectedUser();
+    const res = await server.post("/api/paperpile.save", user, {
+      body: {
+        items: [
+          { id: "doi:10.1000/new", DOI: "10.1000/NEW" },
+          { id: "pmid:1", title: "No DOI" },
+          { id: "doi:10.1000/old", DOI: "10.1000/old" },
+        ],
+      },
+    });
+    const { data } = await res.json();
+    expect(res.status).toEqual(200);
+    expect(data).toHaveLength(3);
+    expect(data[0]).toMatchObject({ id: reference.id });
+    expect(data[1]).toBeNull();
+    expect(data[2]).toBeNull();
+  });
+});

@@ -138,3 +138,35 @@ describe("#zotero.disconnect", () => {
     expect((await status.json()).data.connected).toBe(false);
   });
 });
+
+describe("#zotero.save", () => {
+  it("creates Zotero items and returns them as CSL-JSON in order", async () => {
+    let posted: { itemType: string; title: string }[] = [];
+    msw.use(
+      http.post(`${API}/users/${USER_ID}/items`, async ({ request }) => {
+        posted = (await request.json()) as typeof posted;
+        return HttpResponse.json({
+          successful: { "0": { key: "ABCD2345" } },
+          failed: { "1": { code: 400, message: "bad" } },
+        });
+      }),
+    );
+    const user = await connectedUser();
+    const res = await server.post("/api/zotero.save", user, {
+      body: {
+        items: [
+          { id: "doi:10.1000/one", title: "A synthetic paper" },
+          { id: "doi:10.1000/two", title: "Refused" },
+        ],
+      },
+    });
+    const { data } = await res.json();
+    expect(posted.map((i) => i.itemType)).toEqual([
+      "journalArticle",
+      "journalArticle",
+    ]);
+    expect(data).toHaveLength(2);
+    expect(data[0]).toMatchObject({ id: `${USER_ID}/ABCD2345` });
+    expect(data[1]).toBeNull();
+  });
+});

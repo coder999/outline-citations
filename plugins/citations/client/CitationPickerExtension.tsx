@@ -6,6 +6,8 @@ import { v4 as uuidv4 } from "uuid";
 import Extension from "@shared/editor/lib/Extension";
 import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
 import { isInCode } from "@shared/editor/queries/isInCode";
+import { toast } from "sonner";
+import i18n from "i18next";
 import { client } from "~/utils/ApiClient";
 import { Hook, PluginManager } from "~/utils/PluginManager";
 import CitationPicker from "./CitationPicker";
@@ -62,6 +64,69 @@ const searchOnline = async (query: string): Promise<CslItem[]> => {
 };
 
 /**
+ * Connected libraries that can take new papers.
+ *
+ * @returns their names, e.g. ["Paperpile", "Zotero"].
+ */
+const saveTargets = async (): Promise<string[]> =>
+  (
+    await Promise.all(
+      PluginManager.getHooks(Hook.CitationProvider).map(async ({ value }) =>
+        value.save && (await value.isConnected()) ? [value.name] : [],
+      ),
+    )
+  ).flat();
+
+/**
+ * Saves the online papers among `items` to a library, so the citation points
+ * at the library copy. Papers the library does not take stay as they were.
+ *
+ * @param items the picked references.
+ * @param saveTo the library's name.
+ * @returns the references, with saved ones replaced by their library copy.
+ */
+async function saveOnline(items: CiteItem[], saveTo: string) {
+  const provider = PluginManager.getHooks(Hook.CitationProvider).find(
+    (p) => p.value.name === saveTo,
+  )?.value;
+  const online = items.filter((item) => item.source === "online" && item.csl);
+  if (!provider?.save || !online.length) {
+    return items;
+  }
+  try {
+    const saved = await provider.save(online.map((item) => item.csl!));
+    const byRef = new Map(online.map((item, i) => [item.refId, saved[i]]));
+    const count = saved.filter(Boolean).length;
+    if (count) {
+      toast.success(
+        i18n.t("Saved {{ count }} paper to {{ library }}", {
+          count,
+          library: saveTo,
+        }),
+      );
+    }
+    if (count < online.length) {
+      toast.message(
+        i18n.t("Some papers were not added, e.g. already in {{ library }}", {
+          library: saveTo,
+        }),
+      );
+    }
+    return items.map((item) => {
+      const csl = byRef.get(item.refId);
+      if (!csl) {
+        return item;
+      }
+      sourceById.set(csl.id, saveTo);
+      return { ...item, refId: csl.id, csl, source: saveTo.toLowerCase() };
+    });
+  } catch {
+    toast.error(i18n.t("Could not save to {{ library }}", { library: saveTo }));
+    return items;
+  }
+}
+
+/**
  * Opens the citation picker on `[@`, and on clicking an existing citation.
  */
 export default class CitationPickerExtension extends Extension {
@@ -98,11 +163,15 @@ export default class CitationPickerExtension extends Extension {
     this.editor.view.focus();
   });
 
-  private done = (picked: CiteItem[]) => {
-    const items = picked.map((item) => {
+  private done = async (picked: CiteItem[], saveTo?: string) => {
+    let items = picked.map((item) => {
       const source = item.source ?? sourceById.get(item.refId)?.toLowerCase();
       return source ? { ...item, source } : item;
     });
+    if (saveTo) {
+      // The picker stays open meanwhile, so its position follows other edits.
+      items = await saveOnline(items, saveTo);
+    }
     const { view } = this.editor;
     const { pos, editing } = this.state;
     const type = view.state.schema.nodes.citation;
@@ -206,6 +275,7 @@ export default class CitationPickerExtension extends Extension {
       search={search}
       searchOnline={searchOnline}
       sourceOf={(id) => sourceById.get(id)}
+      saveTargets={saveTargets}
       onDone={this.done}
       onCancel={this.close}
     />

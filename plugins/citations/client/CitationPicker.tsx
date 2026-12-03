@@ -31,7 +31,10 @@ type Props = {
   searchOnline: (query: string) => Promise<CslItem[]>;
   /** The library a search result came from, e.g. "Zotero". */
   sourceOf: (id: string) => string | undefined;
-  onDone: (items: CiteItem[]) => void;
+  /** Connected libraries that online papers can be saved to. */
+  saveTargets: () => Promise<string[]>;
+  /** Inserts the citation, first saving online papers to `saveTo`. */
+  onDone: (items: CiteItem[], saveTo?: string) => void | Promise<void>;
   onCancel: () => void;
 };
 
@@ -88,11 +91,15 @@ function CitationPicker(props: Props) {
   );
 }
 
+/** Where the user last chose to save online papers. */
+const SAVE_TO_KEY = "citations.saveTo";
+
 function Body({
   state,
   search,
   searchOnline,
   sourceOf,
+  saveTargets,
   onDone,
   onCancel,
 }: Props) {
@@ -102,6 +109,29 @@ function Body({
   const [results, setResults] = React.useState<CslItem[]>([]);
   const [online, setOnline] = React.useState<CslItem[]>([]);
   const [active, setActive] = React.useState(0);
+  const [targets, setTargets] = React.useState<string[]>([]);
+  const [saveTo, setSaveTo] = React.useState(
+    () => localStorage.getItem(SAVE_TO_KEY) ?? "",
+  );
+  const [busy, setBusy] = React.useState(false);
+
+  React.useEffect(() => {
+    void saveTargets().then(setTargets);
+  }, [saveTargets]);
+
+  const hasOnline = selected.some((item) => sourceOf(item.refId) === "online");
+  const target = targets.includes(saveTo) ? saveTo : "";
+  const finish = async () => {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await onDone(selected, hasOnline && target ? target : undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   React.useEffect(() => {
     let current = true;
@@ -162,13 +192,13 @@ function Body({
       setActive((i) => Math.max(i - 1, 0));
     } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      onDone(selected);
+      void finish();
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (unselected[active]) {
         toggle(unselected[active]);
       } else {
-        onDone(selected);
+        void finish();
       }
     } else if (event.key === "Escape") {
       event.preventDefault();
@@ -228,7 +258,7 @@ function Body({
                 if (e.key === "Enter") {
                   e.preventDefault();
                   e.stopPropagation();
-                  onDone(selected);
+                  void finish();
                 }
               }}
             />
@@ -264,13 +294,35 @@ function Body({
         )}
       </List>
       <Footer>
-        <Hint>{t("Enter to tick · Ctrl+Enter to finish · Esc to cancel")}</Hint>
+        {hasOnline && targets.length > 0 ? (
+          <Hint as="label">
+            {t("Save online papers to")}{" "}
+            <select
+              value={target}
+              onChange={(e) => {
+                setSaveTo(e.target.value);
+                localStorage.setItem(SAVE_TO_KEY, e.target.value);
+              }}
+            >
+              <option value="">{t("Don’t save")}</option>
+              {targets.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Hint>
+        ) : (
+          <Hint>
+            {t("Enter to tick · Ctrl+Enter to finish · Esc to cancel")}
+          </Hint>
+        )}
         <Button neutral onClick={onCancel}>
           {t("Cancel")}
         </Button>
         <Button
-          onClick={() => onDone(selected)}
-          disabled={!state.editing && !selected.length}
+          onClick={() => void finish()}
+          disabled={busy || (!state.editing && !selected.length)}
         >
           {doneLabel}
         </Button>

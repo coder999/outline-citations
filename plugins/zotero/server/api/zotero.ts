@@ -88,4 +88,19 @@ router.post(
   },
 );
 
+router.post(
+  "zotero.save",
+  auth(),
+  validate(T.ZoteroSaveSchema),
+  async (ctx: Context<T.ZoteroSaveReq>) => {
+    const authentication = await findAuth(ctx.auth.user.id);
+    if (!authentication) {
+      throw ValidationError("Zotero is not connected");
+    }
+    ctx.body = {
+      data: await new Zotero(authentication.token).save(ctx.input.body.items),
+    };
+  },
+);
+
 export default router;

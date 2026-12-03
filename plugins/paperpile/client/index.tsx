@@ -4,6 +4,7 @@ import { Hook, PluginManager } from "~/utils/PluginManager";
 import config from "../plugin.json";
 import {
   paperpileGetItems,
+  paperpileSave,
   paperpileSearch,
   paperpileStatus,
 } from "./paperpileSearch";
@@ -33,6 +34,7 @@ PluginManager.add([
       isConnected: () => paperpileStatus(),
       search: paperpileSearch,
       getItems: paperpileGetItems,
+      save: paperpileSave,
     },
   },
 ]);
