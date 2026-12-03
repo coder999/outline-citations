@@ -193,6 +193,49 @@ John,25`;
         expect(result.text.length).toBeGreaterThan(0);
       });
 
+      it("should import Zotero citations and the bibliography as live nodes", async () => {
+        const run = (inner: string) => `<w:r>${inner}</w:r>`;
+        const fieldOf = (code: string, text: string) =>
+          run('<w:fldChar w:fldCharType="begin"/>') +
+          run(`<w:instrText>${code}</w:instrText>`) +
+          run('<w:fldChar w:fldCharType="separate"/>') +
+          run(`<w:t>${text}</w:t>`) +
+          run('<w:fldChar w:fldCharType="end"/>');
+        const cite = JSON.stringify({
+          citationItems: [
+            {
+              uris: ["http://zotero.org/users/42/items/ABCD2345"],
+              itemData: { id: 1, type: "article-journal", title: "A paper" },
+            },
+          ],
+        }).replace(/"/g, "&quot;");
+        const body =
+          `<w:p>${run("<w:t>Rare</w:t>")}${fieldOf(`ADDIN ZOTERO_ITEM CSL_CITATION ${cite}`, "1")}</w:p>` +
+          `<w:p>${fieldOf("ADDIN ZOTERO_BIBL {} CSL_BIBLIOGRAPHY", "1. A paper.")}</w:p>`;
+        const docx = await buildZip({
+          "[Content_Types].xml":
+            '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+          "_rels/.rels":
+            '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+          "word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
+        });
+
+        const result = await DocumentConverter.convert(
+          docx,
+          "test.docx",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        );
+
+        const names: string[] = [];
+        result.doc.descendants((node) => {
+          names.push(node.type.name);
+        });
+        expect(names).toContain("citation");
+        expect(names).toContain("bibliography");
+        expect(result.text).toContain("[@");
+        expect(result.text).not.toContain("1. A paper.");
+      });
+
       it("should reject a Word document that is too large when uncompressed", async () => {
         // The main part is found through relationships, so any name is valid.
         const docx = await buildZip({

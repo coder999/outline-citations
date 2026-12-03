@@ -4,6 +4,7 @@ import { FileImportError } from "@server/errors";
 import { traceFunction } from "@server/logging/tracing";
 import ZipHelper from "@server/utils/ZipHelper";
 import { BaseConverter } from "./BaseConverter";
+import { extractWordCitations, insertWordCitations } from "./WordCitations";
 
 /** Maximum number of entries a Word document may contain. */
 const DOCX_MAX_ENTRIES = 5000;
@@ -48,9 +49,17 @@ export class DocxConverter extends BaseConverter {
 
     const parts = await this.readParts(content);
 
-    return traceFunction({ spanName: "convertToHtml" })(this.convertToHtml)(
-      parts
-    );
+    // Paperpile and Zotero citations live in fields, which mammoth flattens.
+    const main = parts.get("word/document.xml")?.toString("utf8");
+    const fields = main ? extractWordCitations(main) : undefined;
+    if (fields && fields.xml !== main) {
+      parts.set("word/document.xml", Buffer.from(fields.xml, "utf8"));
+    }
+
+    const html = await traceFunction({ spanName: "convertToHtml" })(
+      this.convertToHtml
+    )(parts);
+    return fields ? insertWordCitations(html, fields.citations) : html;
   }
 
   /**
