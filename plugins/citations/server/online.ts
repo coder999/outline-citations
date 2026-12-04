@@ -118,11 +118,19 @@ export function pubmedToCsl(doc: PubmedSummary): CslItem {
 
 const contact = () => env.CITATIONS_CONTACT_EMAIL;
 
+/** A source that has not answered by now is treated as down. */
+const TIMEOUT = 10000;
+
 async function crossref(query: string, limit: number): Promise<CslItem[]> {
   const doi = query.match(DOI_RE)?.[1];
   const mailto = contact() ? `mailto=${encodeURIComponent(contact()!)}` : "";
   if (doi) {
-    const res = await fetch(`${CROSSREF}/${encodeURIComponent(doi)}?${mailto}`);
+    const res = await fetch(
+      `${CROSSREF}/${encodeURIComponent(doi)}?${mailto}`,
+      {
+        timeout: TIMEOUT,
+      },
+    );
     return res.ok
       ? [
           crossrefToCsl(
@@ -137,7 +145,9 @@ async function crossref(query: string, limit: number): Promise<CslItem[]> {
     select:
       "DOI,type,title,author,container-title,short-container-title,issued,volume,issue,page,publisher",
   });
-  const res = await fetch(`${CROSSREF}?${params.toString()}&${mailto}`);
+  const res = await fetch(`${CROSSREF}?${params.toString()}&${mailto}`, {
+    timeout: TIMEOUT,
+  });
   if (!res.ok) {
     throw new Error(`Crossref ${res.status}`);
   }
@@ -152,6 +162,7 @@ async function pubmed(query: string, limit: number): Promise<CslItem[]> {
   if (!pmid) {
     const search = await fetch(
       `${EUTILS}/esearch.fcgi?db=pubmed&retmode=json&retmax=${limit}&term=${encodeURIComponent(query)}&${common}`,
+      { timeout: TIMEOUT },
     );
     if (!search.ok) {
       throw new Error(`PubMed ${search.status}`);
@@ -164,6 +175,7 @@ async function pubmed(query: string, limit: number): Promise<CslItem[]> {
   }
   const summary = await fetch(
     `${EUTILS}/esummary.fcgi?db=pubmed&retmode=json&id=${ids.join(",")}&${common}`,
+    { timeout: TIMEOUT },
   );
   if (!summary.ok) {
     throw new Error(`PubMed ${summary.status}`);

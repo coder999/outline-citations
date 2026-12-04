@@ -104,7 +104,12 @@ export function renderRuns(runs: Run[]) {
  */
 export function citeKey(item: CiteItem): string {
   const key = item.csl?.["citation-key"];
-  return typeof key === "string" && key ? key : item.refId;
+  // Only characters the markdown rule reads as part of a key, so a crafted
+  // id cannot end the citation early and start a link or other markup.
+  return (typeof key === "string" && key ? key : item.refId).replace(
+    /[^\w:.#$%&\-+?~/]/g,
+    "_"
+  );
 }
 
 /**
@@ -132,3 +137,147 @@ export function canonicalRefIds(citations: CiteItem[][]): Map<string, string> {
   }
   return canonical;
 }
+
+const NAME_FIELDS = new Set([
+  "author",
+  "editor",
+  "translator",
+  "container-author",
+  "collection-editor",
+  "editorial-director",
+  "composer",
+  "director",
+  "interviewer",
+  "recipient",
+  "reviewed-author",
+]);
+const NAME_PARTS = [
+  "family",
+  "given",
+  "literal",
+  "suffix",
+  "dropping-particle",
+  "non-dropping-particle",
+];
+const DATE_FIELDS = new Set([
+  "issued",
+  "accessed",
+  "original-date",
+  "event-date",
+  "submitted",
+  "available-date",
+]);
+
+/** CSL locator labels, as the formatting engine accepts them. */
+const LOCATOR_LABELS = new Set(
+  "act appendix article-locator book canon chapter column elocation equation figure folio issue line note opus page paragraph part rule scene section sub-verbo supplement table timestamp title-locator verse volume".split(
+    " "
+  )
+);
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A CSL date with numeric date-parts, or a raw/literal string, or undefined. */
+function cleanDate(value: unknown) {
+  if (!isObject(value)) {
+    return undefined;
+  }
+  const parts = Array.isArray(value["date-parts"])
+    ? value["date-parts"]
+        .filter(Array.isArray)
+        .map((part: unknown[]) =>
+          part.map((n) => Number(n)).filter((n) => Number.isFinite(n))
+        )
+        .filter((part) => part.length)
+    : [];
+  const text = ["raw", "literal"].find((k) => typeof value[k] === "string");
+  return parts.length
+    ? { "date-parts": parts }
+    : text
+      ? { [text]: value[text] as string }
+      : undefined;
+}
+
+/**
+ * Keeps a CSL item's fields only when they have the type CSL expects, as
+ * cited data can come from imported files, pasted HTML or the API.
+ *
+ * @param csl the item, of unknown shape.
+ * @param id the id the item must have.
+ * @returns the cleaned item.
+ */
+export function cleanCsl(csl: unknown, id: string): CslItem {
+  const out: CslItem = { id };
+  if (!isObject(csl)) {
+    return out;
+  }
+  for (const [key, value] of Object.entries(csl)) {
+    if (key === "id" || key === "__proto__" || key === "constructor") {
+      continue;
+    }
+    if (NAME_FIELDS.has(key)) {
+      const names = (Array.isArray(value) ? value : [])
+        .filter(isObject)
+        .map((name) =>
+          Object.fromEntries(
+            NAME_PARTS.filter((part) => typeof name[part] === "string").map(
+              (part) => [part, name[part]]
+            )
+          )
+        )
+        .filter((name) => Object.keys(name).length);
+      if (names.length) {
+        out[key] = names;
+      }
+    } else if (DATE_FIELDS.has(key)) {
+      const date = cleanDate(value);
+      if (date) {
+        out[key] = date;
+      }
+    } else if (typeof value === "string" || typeof value === "number") {
+      out[key] = String(value);
+    }
+  }
+  return out;
+}
+
+/**
+ * A cite item with every field of the expected type, or undefined if it has
+ * no usable id.
+ *
+ * @param item the item, of unknown shape.
+ * @returns the cleaned item.
+ */
+export function cleanCiteItem(item: unknown): CiteItem | undefined {
+  if (!isObject(item) || typeof item.refId !== "string" || !item.refId) {
+    return undefined;
+  }
+  const out: CiteItem = { refId: item.refId };
+  if (item.csl !== undefined) {
+    out.csl = cleanCsl(item.csl, item.refId);
+  }
+  for (const key of ["locator", "source"] as const) {
+    if (typeof item[key] === "string" && item[key]) {
+      out[key] = item[key] as string;
+    }
+  }
+  // The engine rejects an unknown label, which would blank every citation.
+  if (out.locator) {
+    out.label = LOCATOR_LABELS.has(item.label as string)
+      ? (item.label as string)
+      : "page";
+  }
+  return out;
+}
+
+/**
+ * Cleans a citation's items, dropping unusable ones.
+ *
+ * @param items the items, of unknown shape.
+ * @returns the cleaned items; empty if none are usable.
+ */
+export const cleanCiteItems = (items: unknown): CiteItem[] =>
+  (Array.isArray(items) ? items : [])
+    .map(cleanCiteItem)
+    .filter((item): item is CiteItem => !!item);

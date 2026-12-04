@@ -33,7 +33,7 @@ async function loadIndex(): Promise<StyleSummary[]> {
     return index.styles;
   }
   try {
-    const res = await fetch(INDEX);
+    const res = await fetch(INDEX, { timeout: 20000 });
     if (!res.ok) {
       throw new Error(`Style index ${res.status}`);
     }
@@ -103,7 +103,7 @@ export function styleTitle(xml: string): string | undefined {
 }
 
 async function download(id: string): Promise<string> {
-  const res = await fetch(`${REPO}/${id}`);
+  const res = await fetch(`${REPO}/${id}`, { timeout: 20000 });
   if (!res.ok) {
     throw new Error(`Style ${id}: ${res.status}`);
   }

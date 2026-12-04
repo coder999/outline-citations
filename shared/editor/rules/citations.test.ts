@@ -1,6 +1,7 @@
 import type { JSONNode } from "../../test/editor";
 import { findNodes, parser, schema, serializer } from "../../test/editor";
 import { canonicalRefIds } from "../lib/citations";
+import { citationMarkdown } from "../nodes/Citation";
 import { parseCitationBody } from "./citations";
 
 const parseToJSON = (markdown: string): JSONNode | undefined =>
@@ -80,5 +81,18 @@ describe("canonicalRefIds", () => {
     expect(map.get("doi:10.1056/nejmoa1008232")).toBe("lib-1");
     expect(map.get("pmid:20961243")).toBe("lib-1");
     expect(map.get("other")).toBe("other");
+  });
+});
+
+describe("citationMarkdown", () => {
+  it("cannot be made to end early and start a link by a crafted id", () => {
+    const markdown = citationMarkdown([
+      { refId: "a](javascript:alert(1))[b" },
+      { refId: "x; @y" },
+    ]);
+    expect(markdown).toBe("[@a__javascript:alert_1___b; @x___y]");
+    const nodes = findNodes(parseToJSON(`See ${markdown}.`), "citation");
+    expect(nodes).toHaveLength(1);
+    expect(findNodes(parseToJSON(`See ${markdown}.`), "link")).toHaveLength(0);
   });
 });

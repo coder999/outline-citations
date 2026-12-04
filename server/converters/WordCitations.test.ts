@@ -148,8 +148,7 @@ describe("extractWordCitations", () => {
       paragraph(withData + text(" and ") + inline),
     );
     expect(out).not.toContain("fldChar");
-    // Fields are replaced from the end, so the last citation comes first.
-    const [second, first] = [...citations.values()];
+    const [first, second] = [...citations.values()];
     expect(second.map((i) => i.refId)).toEqual(["endnote-testdb-3"]);
     expect(first).toEqual([
       {
@@ -178,6 +177,72 @@ describe("extractWordCitations", () => {
         label: "page",
       }),
     ]);
+  });
+
+  it("gives Zotero items without a library link their own ids", () => {
+    const unlinked = escape(
+      `ADDIN ZOTERO_ITEM CSL_CITATION ${JSON.stringify({
+        citationItems: [
+          { itemData: { title: "One" } },
+          { itemData: { title: "Two" } },
+        ],
+      })}`,
+    );
+    const { citations } = extractWordCitations(
+      paragraph(field(unlinked, "1,2")),
+    );
+    const [items] = [...citations.values()];
+    expect(items).toHaveLength(2);
+    expect(items[0].refId).not.toBe(items[1].refId);
+  });
+
+  it("drops fields of the wrong type from imported data", () => {
+    const code = escape(
+      `ADDIN ZOTERO_ITEM CSL_CITATION ${JSON.stringify({
+        citationItems: [
+          {
+            uris: ["http://zotero.org/users/1/items/AAAA1111"],
+            itemData: {
+              title: 42,
+              author: "Smith",
+              issued: "2020",
+              note: { x: 1 },
+            },
+          },
+        ],
+      })}`,
+    );
+    const { citations } = extractWordCitations(paragraph(field(code, "1")));
+    expect([...citations.values()][0][0].csl).toEqual({
+      id: "1/AAAA1111",
+      title: "42",
+    });
+  });
+
+  it("reads 10,000 citations in linear time", () => {
+    const xml = Array.from({ length: 10000 }, (_, i) =>
+      paragraph(
+        text(`Claim ${i}. `) +
+          field(
+            escape(
+              `ADDIN ZOTERO_ITEM CSL_CITATION ${JSON.stringify({
+                citationItems: [
+                  {
+                    uris: [`http://zotero.org/users/1/items/K${i}`],
+                    itemData: { title: "T" },
+                  },
+                ],
+              })}`,
+            ),
+            "1",
+          ),
+      ),
+    ).join("");
+    const started = Date.now();
+    const { citations } = extractWordCitations(xml);
+    expect(citations.size).toBe(10000);
+    // Was about 50 s before the single-pass rewrite.
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 
   it("replaces the add-in's reference list with one bibliography", () => {

@@ -9,6 +9,7 @@ import { v4 as uuidv4 } from "uuid";
 import {
   CITATION_RUNS,
   citeKey,
+  cleanCiteItems,
   fromDecorations,
   renderRuns,
 } from "../lib/citations";
@@ -62,10 +63,9 @@ export default class Citation extends ReactNode {
           priority: 100,
           getAttrs: (dom: HTMLElement) => {
             try {
-              const items = JSON.parse(dom.dataset.items ?? "");
-              return Array.isArray(items) && items.length
-                ? { id: dom.id || undefined, items }
-                : false;
+              // Pasted HTML is untrusted: keep well-formed items only.
+              const items = cleanCiteItems(JSON.parse(dom.dataset.items ?? ""));
+              return items.length ? { id: dom.id || undefined, items } : false;
             } catch {
               return false;
             }

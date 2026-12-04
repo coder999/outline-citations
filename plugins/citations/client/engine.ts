@@ -4,6 +4,7 @@ import type {
   CslItem,
   Run,
 } from "@shared/editor/lib/citations";
+import { cleanCiteItems } from "@shared/editor/lib/citations";
 
 export type EngineCite = { id: string; label?: string; locator?: string };
 
@@ -77,7 +78,8 @@ export function toEngineCites(
   items: Map<string, CslItem>,
 ): EngineCite[] {
   const cluster: EngineCite[] = [];
-  for (const { refId, csl, label, locator } of cites) {
+  // Stored data may come from anywhere; an engine error would blank them all.
+  for (const { refId, csl, label, locator } of cleanCiteItems(cites)) {
     const id = canonical.get(refId) ?? refId;
     if (!csl || cluster.some((c) => c.id === id)) {
       continue;

@@ -15,6 +15,7 @@ export class Zotero {
   private async get<T>(path: string): Promise<T> {
     const res = await fetch(`${BASE}${path}`, {
       headers: { "Zotero-API-Key": this.key, "Zotero-API-Version": "3" },
+      timeout: 15000,
     });
     if (!res.ok) {
       throw new Error(`Zotero ${res.status}`);
@@ -143,6 +144,7 @@ export class Zotero {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(items.map(cslToZotero)),
+      timeout: 30000,
     });
     if (!res.ok) {
       throw new Error(`Zotero ${res.status}`);

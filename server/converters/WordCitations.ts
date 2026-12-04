@@ -1,6 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { v4 as uuidv4 } from "uuid";
 import type { CiteItem, CslItem } from "@shared/editor/lib/citations";
+import { cleanCiteItems } from "@shared/editor/lib/citations";
 
 /**
  * Live citations in a Word document, written by the Paperpile, Zotero or EndNote
@@ -75,7 +76,7 @@ const paperpileTypes: Record<string, string> = {
  * @returns the cite item.
  */
 function fromPaperpile(item: PaperpileWordItem): CiteItem {
-  const refId = item.source_id ?? item.citekey ?? item._id ?? "";
+  const refId = item.source_id ?? item.citekey ?? item._id ?? uuidv4();
   const date = [
     item.published?.year,
     item.published?.month,
@@ -134,7 +135,7 @@ function fromZotero(item: ZoteroWordItem): CiteItem {
   const match = uri?.match(/users\/(\d+)\/items\/([A-Z0-9]+)/);
   const refId = match
     ? `${match[1]}/${match[2]}`
-    : `zotero-${String(item.uris?.[0]?.split("/").pop() ?? item.itemData?.id)}`;
+    : `zotero-${item.uris?.[0]?.split("/").pop() || uuidv4()}`;
   return {
     refId,
     csl: { ...item.itemData, id: refId },
@@ -178,7 +179,7 @@ const endnoteTypes: Record<string, string> = {
  */
 function fromEndNote(cite: string): CiteItem {
   const record = cite.match(/<record>([\s\S]*?)<\/record>/)?.[1] ?? "";
-  const db = record.match(/<key\b[^>]*db-id="([^"]+)"/)?.[1] ?? "";
+  const db = unescapeXml(record.match(/<key\b[^>]*db-id="([^"]+)"/)?.[1] ?? "");
   const refId = `endnote-${db}-${endnoteText(record, "rec-number") ?? endnoteText(cite, "RecNum")}`;
   const authors = (record.match(/<author\b[^>]*>[\s\S]*?<\/author>/g) ?? [])
     .map((a) => endnoteText(a, "author") ?? "")
@@ -273,9 +274,37 @@ function parseField(
   return undefined;
 }
 
-/** Start of the element tag (e.g. `w:r`) that encloses position `at`. */
-const openingBefore = (xml: string, tag: string, at: number) =>
-  Math.max(xml.lastIndexOf(`<${tag}>`, at), xml.lastIndexOf(`<${tag} `, at));
+/** Cleans parsed references; a citation with none usable is not one. */
+const cleanField = (parsed: ReturnType<typeof parseField>) => {
+  if (parsed === undefined || parsed === "bibliography") {
+    return parsed;
+  }
+  const items = cleanCiteItems(parsed);
+  return items.length ? items : undefined;
+};
+
+/**
+ * How far from a field to look for the run or paragraph around it. Searches
+ * are bounded so that a file with many unclosed elements stays linear.
+ */
+const WINDOW = 65536;
+
+/** Start of the element tag (e.g. `w:r`) that encloses position `at`, or -1. */
+const openingBefore = (xml: string, tag: string, at: number) => {
+  const from = Math.max(0, at - WINDOW);
+  const near = xml.slice(from, at + 1);
+  const found = Math.max(
+    near.lastIndexOf(`<${tag}>`),
+    near.lastIndexOf(`<${tag} `),
+  );
+  return found < 0 ? -1 : from + found;
+};
+
+/** End of the element (e.g. `</w:r>`) that encloses position `at`, or -1. */
+const closingAfter = (xml: string, tag: string, at: number) => {
+  const found = xml.slice(at, at + WINDOW).indexOf(`</${tag}>`);
+  return found < 0 ? -1 : at + found + `</${tag}>`.length;
+};
 
 /**
  * Replaces each Paperpile or Zotero field in document.xml with a placeholder:
@@ -312,38 +341,43 @@ export function extractWordCitations(
     }
   }
 
-  // From the last field back, so earlier positions stay valid.
-  let out = xml;
-  for (const field of found.reverse()) {
-    const parsed = parseField(unescapeXml(field.code), field.data);
+  // Each replacement is found on the original text, then the output is
+  // built once: rebuilding the text per field is quadratic in the number of
+  // fields, which a crafted file can make take minutes.
+  const edits: { start: number; end: number; text: string }[] = [];
+  let last = 0;
+  for (const field of found) {
+    const parsed = cleanField(parseField(unescapeXml(field.code), field.data));
     if (!parsed) {
       continue;
     }
-    if (parsed === "bibliography") {
-      const start = openingBefore(out, "w:p", field.begin);
-      const close = out.indexOf("</w:p>", field.end);
-      if (start < 0 || close < 0) {
-        continue;
-      }
-      out =
-        out.slice(0, start) +
-        `<w:p><w:r><w:t>${BIBLIOGRAPHY}</w:t></w:r></w:p>` +
-        out.slice(close + "</w:p>".length);
-      continue;
-    }
-    const start = openingBefore(out, "w:r", field.begin);
-    const close = out.indexOf("</w:r>", field.end);
+    const tag = parsed === "bibliography" ? "w:p" : "w:r";
+    const start = openingBefore(xml, tag, field.begin);
+    const close = closingAfter(xml, tag, field.end);
     // ponytail: a citation split across paragraphs keeps its text.
-    if (start < 0 || close < 0 || out.slice(start, close).includes("</w:p>")) {
+    if (
+      start < last ||
+      close < 0 ||
+      (tag === "w:r" && xml.slice(start, close).includes("</w:p>"))
+    ) {
       continue;
     }
-    const key = `${PLACEHOLDER}${citations.size}X`;
-    citations.set(key, parsed);
-    out =
-      out.slice(0, start) +
-      `<w:r><w:t>${key}</w:t></w:r>` +
-      out.slice(close + "</w:r>".length);
+    let text = `<w:p><w:r><w:t>${BIBLIOGRAPHY}</w:t></w:r></w:p>`;
+    if (parsed !== "bibliography") {
+      const key = `${PLACEHOLDER}${citations.size}X`;
+      citations.set(key, parsed);
+      text = `<w:r><w:t>${key}</w:t></w:r>`;
+    }
+    last = close;
+    edits.push({ start, end: close, text });
   }
+  let out = "";
+  let at = 0;
+  for (const edit of edits) {
+    out += xml.slice(at, edit.start) + edit.text;
+    at = edit.end;
+  }
+  out += xml.slice(at);
   return { xml: out, citations };
 }
 
@@ -396,20 +430,16 @@ export function extractWordCitationParts(parts: WordParts): WordParts & {
   }
 
   let document = extractWordCitations(parts.document, citations).xml;
-  for (const [note, keys] of inlined) {
-    const [kind, id] = note.split(":");
-    const at = document.search(
-      new RegExp(`<w:${kind}Reference\\b[^>]*w:id="${id}"`),
+  if (inlined.size) {
+    // One pass over the note marks' runs (a run never contains another).
+    document = document.replace(
+      /<w:r\b(?:(?!<\/w:r>)[^])*?<w:(footnote|endnote)Reference\b[^>]*w:id="(\d+)"[^]*?<\/w:r>/g,
+      (run: string, kind: string, id: string) =>
+        inlined
+          .get(`${kind}:${id}`)
+          ?.map((key) => `<w:r><w:t>${key}</w:t></w:r>`)
+          .join("") ?? run,
     );
-    const start = at < 0 ? -1 : openingBefore(document, "w:r", at);
-    const close = at < 0 ? -1 : document.indexOf("</w:r>", at);
-    if (start < 0 || close < 0) {
-      continue;
-    }
-    document =
-      document.slice(0, start) +
-      keys.map((key) => `<w:r><w:t>${key}</w:t></w:r>`).join("") +
-      document.slice(close + "</w:r>".length);
   }
   return { document, ...notes, citations };
 }

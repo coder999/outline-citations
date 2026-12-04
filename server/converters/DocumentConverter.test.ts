@@ -1045,6 +1045,39 @@ Content`;
   });
 
   describe("htmlToProsemirror", () => {
+    it("keeps only well-formed citation data from pasted HTML", async () => {
+      const attr = (items: unknown) =>
+        JSON.stringify(items).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+      const html =
+        `<p>A<span class="citation" data-items="${attr([
+          {
+            refId: "a",
+            csl: {
+              title: "<b>x</b>",
+              author: "Smith",
+              __proto__: { polluted: 1 },
+            },
+          },
+          { refId: 5 },
+          "junk",
+        ])}"></span>` +
+        `B<span class="citation" data-items="${attr("not a list")}"></span>` +
+        `C<span class="citation" data-items="{bad json"></span></p>`;
+
+      const doc = await DocumentConverter.htmlToProsemirror(html);
+
+      const citations: unknown[] = [];
+      doc.descendants((node) => {
+        if (node.type.name === "citation") {
+          citations.push(node.attrs.items);
+        }
+      });
+      expect(citations).toEqual([
+        [{ refId: "a", csl: { id: "a", title: "<b>x</b>" } }],
+      ]);
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    });
+
     it("should convert basic HTML to Prosemirror", async () => {
       const html = "<p>Hello world</p>";
 

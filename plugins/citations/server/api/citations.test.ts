@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { buildUser } from "@server/test/factories";
 import { server as msw } from "@server/test/msw";
 import { getTestServer } from "@server/test/support";
@@ -99,6 +99,23 @@ describe("#citations.online", () => {
       "pmid:102",
     ]);
   });
+
+  it("answers when one source sends nonsense and the other hangs", async () => {
+    msw.use(
+      http.get(`${EUTILS}/esearch.fcgi`, () => HttpResponse.text("<html>")),
+      http.get(`${EUTILS}/esummary.fcgi`, () => HttpResponse.json({})),
+      http.get(CROSSREF, async () => {
+        await delay("infinite");
+        return HttpResponse.json({});
+      }),
+    );
+    const user = await buildUser();
+    const res = await server.post("/api/citations.online", user, {
+      body: { query: "synthetic" },
+    });
+    expect(res.status).toEqual(200);
+    expect((await res.json()).data).toEqual([]);
+  }, 30000);
 
   it("looks up a DOI directly", async () => {
     mockSources();

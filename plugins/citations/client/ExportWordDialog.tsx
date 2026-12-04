@@ -4,6 +4,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { CiteItem } from "@shared/editor/lib/citations";
+import { cleanCiteItems } from "@shared/editor/lib/citations";
 import { errToString } from "@shared/utils/error";
 import Button from "~/components/Button";
 import { FileFormatSelector } from "~/components/Export/FileFormatSelector";
@@ -32,7 +33,7 @@ function majorityMode(data: unknown): CitationFieldMode {
     content?: unknown[];
   }) => {
     if (node.type === "citation") {
-      for (const item of node.attrs?.items ?? []) {
+      for (const item of cleanCiteItems(node.attrs?.items)) {
         const from = item.refId.startsWith("endnote-")
           ? CitationFieldMode.EndNote
           : (item.source ?? "");

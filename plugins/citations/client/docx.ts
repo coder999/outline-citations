@@ -6,7 +6,11 @@ import type {
   CslItem,
   Run,
 } from "@shared/editor/lib/citations";
-import { canonicalRefIds, citeKey } from "@shared/editor/lib/citations";
+import {
+  canonicalRefIds,
+  citeKey,
+  cleanCiteItems,
+} from "@shared/editor/lib/citations";
 import enUS from "../shared/csl/locales-en-US.xml?raw";
 import { format, loadEngine, toEngineCites } from "./engine";
 import type { EngineCite, EngineOutput } from "./engine";
@@ -915,7 +919,19 @@ const levels = (ordered: boolean) =>
  * @param options what to export and how.
  * @returns the .docx file bytes.
  */
-export async function buildDocx(options: Options): Promise<Uint8Array> {
+export async function buildDocx(input: Options): Promise<Uint8Array> {
+  // Citation data can arrive from anywhere (API, collaboration, paste), so
+  // every item is cleaned before any writer reads it.
+  const clean = (node: PMNode): PMNode =>
+    node.type === "citation"
+      ? {
+          ...node,
+          attrs: { ...node.attrs, items: cleanCiteItems(node.attrs?.items) },
+        }
+      : node.content
+        ? { ...node, content: node.content.map(clean) }
+        : node;
+  const options = { ...input, doc: clean(input.doc) };
   const formatted = await formatDocument(options.doc, options.styleId);
   const fields = fieldWriter(options);
   const loadImage = options.loadImage ?? fetchImage;

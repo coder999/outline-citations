@@ -101,3 +101,13 @@ mode; Word import.
 
 | # | Area | What broke | Severity | Fix |
 | --- | --- | --- | --- | --- |
+| 1 | 5 Hostile | Word import was quadratic in the number of citations: 10,000 took about 50 s in field extraction, holding the import worker, so other users' imports timed out (502). | High | Fixed: one pass with bounded searches; the same file now takes 7 s and is then refused by Outline's size limit. Unit test: 10,000 citations under 5 s. |
+| 2 | 5 Hostile | An unknown locator label (imported or pasted) made the engine throw, so every citation and the bibliography in the document showed raw `[@…]`. | Medium | Fixed: labels checked against the engine's list, both when data comes in and in the editor's formatting step (covers stored data). |
+| 3 | 5 Hostile | Wrong-typed CSL fields (an author as a string, a null item) broke Paperpile and EndNote Word export with no message. | Medium | Fixed: `cleanCiteItems` on Word import, paste and export; drops fields of the wrong type. |
+| 4 | 5 Hostile | Zotero items without a library link all got the id `zotero-undefined`, merging different papers into one reference. | Medium | Fixed: each gets its own id. |
+| 5 | 5 Hostile | A crafted reference id could end the `[@…]` markdown early and start a link (`[@a](javascript:…)`) in markdown from the API or export. | Medium | Fixed: keys keep only characters the markdown rule reads. |
+| 6 | 5 Hostile | No timeouts on Crossref, PubMed, Paperpile, Zotero or style requests; a stalled service held requests open. | Medium | Fixed: 10 s for search, 15 s for library reads, 20–30 s for styles and saves. Test: one source garbled, the other hung. |
+| 7 | 5 Hostile | EndNote library ids with XML entities were kept escaped. | Low | Fixed. |
+| 8 | 5 Hostile | Upstream Outline, not citations: a pasted `<a href="javascript:…">` is kept in the stored markdown. It does nothing when clicked in the editor. | Info | Not ours; to raise with Outline separately. |
+
+Section 5 verified safe (2026-12-03): no script runs from any imported, pasted or exported field, in the editor or after export, in Chromium; unreadable citations keep their display text; oversized documents are refused by Outline's own limit; every Word export's XML parses. Suites: `e2e/hostile.mjs` with `hostile/gen.py`, `e2e/paste.mjs`.

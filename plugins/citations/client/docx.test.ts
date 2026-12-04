@@ -343,6 +343,44 @@ describe("paperpileStyle", () => {
     expect(second).toContain("<RecNum>476</RecNum><Pages>12</Pages>");
   });
 
+  it("exports malformed citation data in every mode without failing", async () => {
+    for (const mode of Object.values(CitationFieldMode)) {
+      const bytes = await buildDocx({
+        title: "Malformed",
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                {
+                  type: "citation",
+                  attrs: {
+                    items: [
+                      {
+                        refId: "a",
+                        csl: { author: "Smith", issued: "2020", title: 42 },
+                      },
+                      { refId: 7 },
+                      null,
+                    ],
+                  },
+                },
+              ],
+            },
+            { type: "bibliography" },
+          ],
+        },
+        styleId: "american-medical-association",
+        styleTitle: "AMA",
+        mode,
+      });
+      expect(strFromU8(unzipSync(bytes)["word/document.xml"])).toContain(
+        "<w:body>",
+      );
+    }
+  });
+
   it("embeds images, fit to the page, and labels one that cannot load", async () => {
     const image = (src: string, attrs = {}) => ({
       type: "image",

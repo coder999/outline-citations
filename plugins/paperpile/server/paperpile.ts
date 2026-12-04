@@ -12,6 +12,7 @@ export class Paperpile {
   private async get<T>(path: string): Promise<T> {
     const res = await fetch(`${BASE}${path}`, {
       headers: { Authorization: `Bearer ${this.token}` },
+      timeout: 15000,
     });
     if (!res.ok) {
       throw new Error(`Paperpile ${res.status}`);
@@ -99,6 +100,7 @@ export class Paperpile {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ dois }),
+      timeout: 30000,
     });
     if (!res.ok) {
       throw new Error(`Paperpile ${res.status}`);
