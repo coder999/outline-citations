@@ -1,0 +1,103 @@
+# Citations: pre-PR test plan
+
+Goal: try hard to break citations before the upstream PRs, in more browsers,
+platforms and odd cases than the build-time tests covered. Findings go in a
+table at the end, each with a fix or an explicit "won't fix" before a PR opens.
+
+## What is already covered (2026-12-03)
+
+| Layer | Coverage |
+| --- | --- |
+| Unit (Vitest) | Nodes and markdown rules; CSL engine golden tests (AMA, JACC, APA, Chicago); `.docx` field structure for Paperpile, Zotero, EndNote and plain; images; Word import of Paperpile, Zotero (inline and notes) and EndNote fields; provider APIs with mocked Paperpile, Zotero, Crossref, PubMed |
+| e2e (Playwright) | Chromium on Linux only: picker, styles, settings page, save to library, update from library, import of 4 real files, Word round trip (Paperpile, EndNote) |
+| Manual | Desktop Word with Paperpile and Zotero add-ins (M3, M4); the owner's work browser for M4 checks |
+
+Gaps: Firefox, Safari/WebKit, mobile, Windows and macOS browsers, real
+collaboration, large documents, hostile input, and every Outline feature that
+touches a document without going through the editor (share links, history,
+other exports, API).
+
+## 1. Browsers and platforms
+
+Run the existing e2e suites, then a manual pass of the main flows.
+
+| Target | How |
+| --- | --- |
+| Chromium, Linux | existing e2e (baseline) |
+| WebKit (Safari engine) | same suites with Playwright's WebKit on nexus |
+| Firefox | same suites with Playwright's Firefox (needs its browser installed for Playwright) |
+| Chrome and Edge, Windows | ryzen |
+| Safari, macOS; Safari, iPad/iPhone | owner, by hand |
+| Windows on ARM | Surface (Edge) |
+
+Main flows for the manual pass: insert with `[@`, `/cite` and the toolbar;
+edit and delete a citation; change style; bibliography; Word export in each
+mode; Word import.
+
+## 2. Editing edge cases
+
+- Undo and redo across insert, edit, delete and style change.
+- Copy and paste citations within a document, between documents, and into and
+  out of another app (plain text, Google Docs, Word).
+- Cut a paragraph holding citations and paste it before earlier citations:
+  numbering re-orders.
+- Citation inside a table cell, list item, heading, quote, notice and toggle.
+- Delete the bibliography; insert two bibliographies.
+- Same reference cited 50 times; 30 references in one citation.
+- Duplicate the document; use it as a template; move it between collections.
+
+## 3. Collaboration
+
+- Two users edit the same paragraph's citations at once (two browser
+  contexts): no lost citations, same numbering on both screens.
+- One user changes the document's style while the other is editing.
+- Offline edit, then reconnect.
+
+## 4. Odd references
+
+- No authors; a group author only; 100 authors; name particles; suffixes.
+- No year; year only; online-first without pages; a range of pages.
+- Unicode and right-to-left titles; very long titles; titles with `<`, `&`,
+  quotes, markdown characters and `[@`.
+- A book, a chapter, a web page and a thesis, not just journal articles.
+
+## 5. Hostile input (security)
+
+- Imported `.docx` whose citation data contains `<script>`, `<img onerror>`,
+  `javascript:` URLs and malformed XML or JSON: nothing runs, import does not
+  fail outright.
+- CSL fields with HTML or very long strings via the API.
+- A citation whose `refId` contains `]`, `;` or a newline, through markdown.
+- Very large imported Word files and fields (10,000 citations); a corrupt
+  `fldData` blob.
+- Provider responses that are slow, malformed or 500.
+
+## 6. Everything outside the editor
+
+- Public share link and a viewer without edit rights: citations render, no
+  provider calls, no errors.
+- Revision history: an old version renders its citations.
+- Markdown, HTML and PDF export, and the API (`documents.info`, MCP fetch).
+- Search finds text near citations; the API create and update round trip
+  `[@key]`.
+- Dark mode, narrow (mobile) layout, keyboard-only use of the picker, screen
+  reader labels.
+
+## 7. Scale
+
+- 300 citations and 200 references: time to first render, style switch,
+  typing latency, Word export time.
+- Word export with 20 large images.
+
+## 8. Word
+
+- Word export opened in Word for Windows, Word for Mac, LibreOffice and
+  Google Docs.
+- Each add-in refreshes after export: Paperpile, Zotero, EndNote.
+- Imports of files written by Word for Mac and by each add-in's current
+  version.
+
+## Findings
+
+| # | Area | What broke | Severity | Fix |
+| --- | --- | --- | --- | --- |
