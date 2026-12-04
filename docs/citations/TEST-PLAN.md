@@ -111,3 +111,5 @@ mode; Word import.
 | 8 | 5 Hostile | Upstream Outline, not citations: a pasted `<a href="javascript:…">` is kept in the stored markdown. It does nothing when clicked in the editor. | Info | Not ours; to raise with Outline separately. |
 
 Section 5 verified safe (2026-12-03): no script runs from any imported, pasted or exported field, in the editor or after export, in Chromium; unreadable citations keep their display text; oversized documents are refused by Outline's own limit; every Word export's XML parses. Suites: `e2e/hostile.mjs` with `hostile/gen.py`, `e2e/paste.mjs`.
+
+Section 3 verified (2026-12-04), no findings: two windows on one document, Chromium. Simultaneous inserts, a burst of 20 inserts with typing, a delete in one window while the other cites, a style change by API while the other window inserts (both re-format to APA without a reload), and one window offline while both edit. Both windows always ended with the same citations and numbering, and the reloaded and saved document matched. Same user in two windows; a second account would exercise the same Yjs path. Suite: `e2e/collab.mjs`.
