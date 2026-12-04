@@ -33,7 +33,10 @@ function majorityMode(data: unknown): CitationFieldMode {
   }) => {
     if (node.type === "citation") {
       for (const item of node.attrs?.items ?? []) {
-        counts.set(item.source ?? "", (counts.get(item.source ?? "") ?? 0) + 1);
+        const from = item.refId.startsWith("endnote-")
+          ? CitationFieldMode.EndNote
+          : (item.source ?? "");
+        counts.set(from, (counts.get(from) ?? 0) + 1);
       }
     }
     (node.content as (typeof node)[] | undefined)?.forEach(walk);
@@ -41,8 +44,12 @@ function majorityMode(data: unknown): CitationFieldMode {
   walk((data ?? {}) as Parameters<typeof walk>[0]);
   const paperpile = counts.get(CitationFieldMode.Paperpile) ?? 0;
   const zotero = counts.get(CitationFieldMode.Zotero) ?? 0;
-  if (!paperpile && !zotero) {
+  const endnote = counts.get(CitationFieldMode.EndNote) ?? 0;
+  if (!paperpile && !zotero && !endnote) {
     return CitationFieldMode.Plain;
+  }
+  if (endnote > paperpile && endnote > zotero) {
+    return CitationFieldMode.EndNote;
   }
   return zotero > paperpile
     ? CitationFieldMode.Zotero
@@ -72,6 +79,14 @@ function ExportWordDialog({ document, onDone }: Props) {
       value: CitationFieldMode.Zotero,
       title: t("Zotero citations"),
       extension: t("Zotero's Word plugin can refresh and restyle them"),
+      icon: <LibraryIcon />,
+    },
+    {
+      value: CitationFieldMode.EndNote,
+      title: t("EndNote citations"),
+      extension: t(
+        "EndNote's Cite While You Write can refresh and restyle them",
+      ),
       icon: <LibraryIcon />,
     },
     {

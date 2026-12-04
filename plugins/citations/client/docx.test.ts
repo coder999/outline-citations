@@ -295,6 +295,54 @@ describe("paperpileStyle", () => {
       "paperpile-styleFile": "american-medical-association.csl",
     });
   });
+  it("writes EndNote fields with full records, keeping EndNote's own ids", async () => {
+    const fromEndNote: CiteItem = {
+      ...mack,
+      refId: "endnote-abc123-476",
+      csl: { ...mack.csl!, id: "endnote-abc123-476" },
+    };
+    const files = unzipSync(
+      await buildDocx({
+        title: "EndNote",
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "citation", attrs: { items: [leon, fromEndNote] } },
+              ],
+            },
+            { type: "bibliography" },
+          ],
+        },
+        styleId: "american-medical-association",
+        styleTitle: "AMA",
+        mode: CitationFieldMode.EndNote,
+      }),
+    );
+    const [cite, list] = instructions(strFromU8(files["word/document.xml"]));
+    expect(list).toBe("ADDIN EN.REFLIST");
+    expect(cite).toMatch(
+      /^ADDIN EN\.CITE <EndNote><Cite>.*<\/Cite><\/EndNote>$/,
+    );
+    const [first, second] = cite.match(/<Cite>.*?<\/Cite>/g)!;
+    expect(first).toContain(
+      "<Author>Leon</Author><Year>2010</Year><RecNum>1</RecNum>",
+    );
+    expect(first).toContain("<DisplayText>1</DisplayText>");
+    expect(first).toContain('<ref-type name="Journal Article">17</ref-type>');
+    expect(first).toContain("<author>Leon, Martin B</author>");
+    expect(first).toContain(
+      "<full-title>New England Journal of Medicine</full-title>",
+    );
+    expect(first).toContain(
+      "<electronic-resource-num>10.1056/NEJMoa1008232</electronic-resource-num>",
+    );
+    expect(second).toContain('<key app="EN" db-id="abc123">476</key>');
+    expect(second).toContain("<RecNum>476</RecNum><Pages>12</Pages>");
+  });
+
   it("embeds images, fit to the page, and labels one that cannot load", async () => {
     const image = (src: string, attrs = {}) => ({
       type: "image",

@@ -18,6 +18,8 @@ export enum CitationFieldMode {
   Paperpile = "paperpile",
   /** Fields the Zotero Word plugin can refresh and restyle. */
   Zotero = "zotero",
+  /** Fields EndNote's Cite While You Write can refresh and restyle. */
+  EndNote = "endnote",
   /** Formatted text only. */
   Plain = "plain",
 }
@@ -319,6 +321,96 @@ export function paperpileStyle(styleId: string) {
   };
 }
 
+/** EndNote's reference type name and number for a CSL type. */
+const endnoteTypes: Record<string, [string, number]> = {
+  "article-journal": ["Journal Article", 17],
+  book: ["Book", 6],
+  chapter: ["Book Section", 5],
+  "paper-conference": ["Conference Proceedings", 10],
+  thesis: ["Thesis", 32],
+  report: ["Report", 27],
+  webpage: ["Web Page", 12],
+  "article-magazine": ["Magazine Article", 19],
+  "article-newspaper": ["Newspaper Article", 23],
+};
+
+/**
+ * A reference as an EndNote `<Cite>` with its full record, which EndNote
+ * keeps in the document as a "traveling library". A reference imported
+ * from EndNote keeps its library id and record number, so EndNote matches
+ * it to the user's own record.
+ *
+ * @param item the cited reference.
+ * @param recNum the record number to use when it has none.
+ * @param dbId the library id to use when it has none.
+ * @returns the `<Cite>` XML.
+ */
+export function toEndNoteCite(
+  item: CiteItem,
+  recNum: number,
+  dbId: string,
+): string {
+  const csl = (item.csl ?? {}) as Record<string, unknown>;
+  const own = item.refId.match(/^endnote-(.+)-(\d+)$/);
+  const db = own?.[1] ?? dbId;
+  const num = own?.[2] ?? String(recNum);
+  const str = (key: string) =>
+    typeof csl[key] === "string" || typeof csl[key] === "number"
+      ? esc(String(csl[key]))
+      : "";
+  const tag = (name: string, value: string) =>
+    value ? `<${name}>${value}</${name}>` : "";
+  const authors = ((csl.author as CslName[] | undefined) ?? []).map((a) =>
+    esc(a.literal ?? [a.family, a.given].filter(Boolean).join(", ")),
+  );
+  const year = String(
+    (csl.issued as { "date-parts"?: number[][] } | undefined)?.[
+      "date-parts"
+    ]?.[0]?.[0] ?? "",
+  );
+  const [typeName, typeNum] =
+    endnoteTypes[String(csl.type)] ?? endnoteTypes["article-journal"];
+  const record =
+    `<record><rec-number>${num}</rec-number>` +
+    `<foreign-keys><key app="EN" db-id="${attr(db)}">${num}</key></foreign-keys>` +
+    `<ref-type name="${typeName}">${typeNum}</ref-type>` +
+    tag(
+      "contributors",
+      tag("authors", authors.map((a) => `<author>${a}</author>`).join("")),
+    ) +
+    tag(
+      "titles",
+      tag("title", str("title")) +
+        tag("secondary-title", str("container-title")),
+    ) +
+    tag(
+      "periodical",
+      tag("full-title", str("container-title")) +
+        tag("abbr-1", str("container-title-short")),
+    ) +
+    tag("pages", str("page")) +
+    tag("volume", str("volume")) +
+    tag("number", str("issue")) +
+    tag("dates", tag("year", year)) +
+    tag("isbn", str("ISBN")) +
+    tag("accession-num", str("PMID")) +
+    tag("electronic-resource-num", str("DOI")) +
+    tag("urls", tag("related-urls", tag("url", str("URL")))) +
+    `</record>`;
+  const first = (csl.author as CslName[] | undefined)?.[0];
+  return (
+    `<Cite>` +
+    tag("Author", esc(first?.family ?? first?.literal ?? "")) +
+    tag("Year", year) +
+    `<RecNum>${num}</RecNum>` +
+    tag("Pages", item.locator ? esc(item.locator) : "") +
+    record +
+    `</Cite>`
+  );
+}
+
+type CslName = { family?: string; given?: string; literal?: string };
+
 /** Field writers for one export mode. */
 type FieldWriter = {
   citation: (items: CiteItem[], runs: Run[]) => string;
@@ -416,6 +508,31 @@ function fieldWriter(options: Options): FieldWriter {
           }
           return vars;
         },
+      };
+    }
+    case CitationFieldMode.EndNote: {
+      // Record numbers and a library id for references not from EndNote.
+      const numbers = new Map<string, number>();
+      const dbId = randomId(36, "abcdefghijklmnopqrstuvwxyz0123456789");
+      return {
+        citation: (items, runs) => {
+          const cites = items.map((item) => {
+            if (!numbers.has(item.refId)) {
+              numbers.set(item.refId, numbers.size + 1);
+            }
+            return toEndNoteCite(item, numbers.get(item.refId)!, dbId);
+          });
+          const display = `<DisplayText>${esc(plainText(runs))}</DisplayText>`;
+          // EndNote puts the display text in the first Cite.
+          const xml = `<EndNote>${cites
+            .map((c, i) =>
+              i ? c : c.replace(/<record>/, `${display}<record>`),
+            )
+            .join("")}</EndNote>`;
+          return field(`ADDIN EN.CITE ${xml}`, engineRuns(runs));
+        },
+        bibliography: () => ({ instr: "ADDIN EN.REFLIST" }),
+        docVars: () => ({}),
       };
     }
     default:
