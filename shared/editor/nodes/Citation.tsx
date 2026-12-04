@@ -94,6 +94,9 @@ export default class Citation extends ReactNode {
     return (
       <span
         className={`citation${props.isSelected ? " ProseMirror-selectednode" : ""}`}
+        title={(props.node.attrs.items as CiteItem[])
+          .map((item) => item.csl?.title ?? item.refId)
+          .join("; ")}
       >
         {runs ? renderRuns(runs) : citationMarkdown(props.node.attrs.items)}
       </span>

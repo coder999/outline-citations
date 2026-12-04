@@ -47,6 +47,11 @@ export default class CitationRender extends Extension {
     return "citationRender";
   }
 
+  /** Shared links, viewers and history are read-only and still need it. */
+  get allowInReadOnly() {
+    return true;
+  }
+
   /** The document's chosen style, else the workspace's. */
   private get styleId(): string {
     const id = this.editor.props.id;

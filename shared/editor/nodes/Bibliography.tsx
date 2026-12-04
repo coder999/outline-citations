@@ -4,6 +4,7 @@ import type {
   Node as ProsemirrorNode,
 } from "prosemirror-model";
 import type { Command } from "prosemirror-state";
+import { NodeSelection, TextSelection } from "prosemirror-state";
 import {
   BIBLIOGRAPHY_ENTRIES,
   fromDecorations,
@@ -71,7 +72,17 @@ export default class Bibliography extends ReactNode {
 
   commands({ type }: { type: NodeType }) {
     return (): Command => (state, dispatch) => {
-      dispatch?.(state.tr.replaceSelectionWith(type.create()).scrollIntoView());
+      const tr = state.tr.replaceSelectionWith(type.create());
+      // Leave the cursor after the list, not on it: a selected list is
+      // replaced by the next key typed.
+      if (tr.selection instanceof NodeSelection) {
+        const pos = tr.selection.to;
+        if (!tr.doc.nodeAt(pos)?.isTextblock) {
+          tr.insert(pos, state.schema.nodes.paragraph.create());
+        }
+        tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1)));
+      }
+      dispatch?.(tr.scrollIntoView());
       return true;
     };
   }

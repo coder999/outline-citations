@@ -19,6 +19,7 @@ import { type Editor as TEditor } from "~/editor";
 import { ChangesetHelper } from "@shared/editor/lib/ChangesetHelper";
 import CodeWordBreak from "@shared/editor/extensions/CodeWordBreak";
 import { useDocumentContext } from "~/components/DocumentContext";
+import { Hook, PluginManager } from "~/utils/PluginManager";
 
 type Props = Omit<EditorProps, "extensions"> & {
   /** The ID of the revision */
@@ -94,6 +95,9 @@ function RevisionViewer(props: Props) {
       extensions: [
         CodeWordBreak,
         ...withComments(richExtensions),
+        ...PluginManager.getHooks(Hook.EditorExtension).map(
+          (hook) => hook.value
+        ),
         ...(showChanges && changeset?.changes
           ? [new Diff({ changes: changeset?.changes })]
           : []),
@@ -102,7 +106,7 @@ function RevisionViewer(props: Props) {
         ? Diff.countChanges(changeset?.changes ?? null)
         : 0,
     };
-  }, [revision.data, comparisonData, showChanges]);
+  }, [revision.data, comparisonData, showChanges, PluginManager.isLoaded]);
 
   // Publish the change count so the header indicator can render immediately,
   // without waiting for the lazily-loaded editor to mount.
@@ -144,6 +148,7 @@ function RevisionViewer(props: Props) {
       <Editor
         key={editorKey}
         ref={mergeRefs([ref, setEditor])}
+        id={document.id}
         defaultValue={revision.data}
         extensions={extensions}
         dir={revision.dir}

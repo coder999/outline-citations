@@ -109,7 +109,16 @@ mode; Word import.
 | 6 | 5 Hostile | No timeouts on Crossref, PubMed, Paperpile, Zotero or style requests; a stalled service held requests open. | Medium | Fixed: 10 s for search, 15 s for library reads, 20–30 s for styles and saves. Test: one source garbled, the other hung. |
 | 7 | 5 Hostile | EndNote library ids with XML entities were kept escaped. | Low | Fixed. |
 | 8 | 5 Hostile | Upstream Outline, not citations: a pasted `<a href="javascript:…">` is kept in the stored markdown. It does nothing when clicked in the editor. | Info | Not ours; to raise with Outline separately. |
+| 9 | 6 Outside | Inserting a bibliography with `/bibliography` left it selected, so the next key typed deleted it. | Medium | Fixed: the cursor moves to the paragraph after it. Unit test. |
+| 10 | 6 Outside | Every read-only editor, public share links included, showed raw `[@…]` and an empty bibliography: read-only editors skip extensions not marked for read-only use, and the formatter was not. | High | Fixed. e2e: a share link opened signed out formats in APA. |
+| 11 | 6 Outside | Revision history showed raw `[@…]`: the history viewer did not load plugin editor extensions. | Medium | Fixed. e2e: a revision formats its citations and bibliography. |
+| 12 | 6 Outside | From this branch (import keeps citation data): creating a document from HTML (MCP `create_document`, HTML format) failed, as the import task used a variable before it was defined. Dev server only. | High | Fixed. Unit test for the in-memory import. |
+| 13 | 6 Outside | The picker's search box had no accessible name; a citation's number gave no hint of what it cites. | Low | Fixed: the box is labeled; a citation's tooltip lists the titles it cites. |
+| 14 | 6 Outside | On a share link opened signed out, a style that is not bundled (e.g. MLA) falls back to AMA: fetching a style requires signing in. | Medium | Open: needs a decision on letting share readers fetch the document's style. |
+| 15 | 6 Outside | Markdown and HTML exports, and the static copy a share page serves, hold `[@key]`, not formatted citations: there is no server-side formatter. | Info | Known limitation; Word export is the formatted path. |
 
 Section 5 verified safe (2026-12-03): no script runs from any imported, pasted or exported field, in the editor or after export, in Chromium; unreadable citations keep their display text; oversized documents are refused by Outline's own limit; every Word export's XML parses. Suites: `e2e/hostile.mjs` with `hostile/gen.py`, `e2e/paste.mjs`.
 
 Section 3 verified (2026-12-04), no findings: two windows on one document, Chromium. Simultaneous inserts, a burst of 20 inserts with typing, a delete in one window while the other cites, a style change by API while the other window inserts (both re-format to APA without a reload), and one window offline while both edit. Both windows always ended with the same citations and numbering, and the reloaded and saved document matched. Same user in two windows; a second account would exercise the same Yjs path. Suite: `e2e/collab.mjs`.
+
+Section 6 verified (2026-12-04), Chromium: share link signed out (bundled style), revision history, search, API markdown round trip of `[@key]`, dark mode, phone width, and the picker by keyboard alone (open with `[@`, pick and insert with keys). Open: finding 14. Suite: `e2e/outside.mjs`.

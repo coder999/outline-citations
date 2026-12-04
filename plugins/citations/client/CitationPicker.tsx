@@ -303,6 +303,7 @@ function Body({
         autoFocus
         value={query}
         placeholder={t("Search references…")}
+        aria-label={t("Search references")}
         onChange={(e) => {
           setQuery(e.target.value);
           setActive(0);
