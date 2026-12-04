@@ -16,9 +16,13 @@ const styleFiles = import.meta.glob("../shared/csl/*.csl", {
  * the CSL repository through the server, else the default.
  *
  * @param id the CSL style id.
+ * @param share the share it is read through, for signed-out readers.
  * @returns the style XML.
  */
-export async function loadStyle(id: string): Promise<string> {
+export async function loadStyle(
+  id: string,
+  share?: { shareId?: string; documentId?: string },
+): Promise<string> {
   const bundled = (styleId: string) => {
     const option = citationStyles.find((style) => style.id === styleId);
     return option
@@ -26,7 +30,7 @@ export async function loadStyle(id: string): Promise<string> {
       : undefined;
   };
   try {
-    return await (bundled(id) ?? fetchCitationStyle(id));
+    return await (bundled(id) ?? fetchCitationStyle(id, share));
   } catch (err) {
     Logger.warn("Citation style unavailable", { id, err });
     return bundled(DEFAULT_CITATION_STYLE)!;

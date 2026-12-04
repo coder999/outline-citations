@@ -38,10 +38,13 @@ export function citationStyleTitle(id: string): string {
  * @param id the CSL style id.
  * @returns the style XML.
  */
-export function fetchCitationStyle(id: string): Promise<string> {
+export function fetchCitationStyle(
+  id: string,
+  share?: { shareId?: string; documentId?: string }
+): Promise<string> {
   let xml = fetched.get(id);
   if (!xml) {
-    xml = client.post("/citations.style", { id }).then((res) => {
+    xml = client.post("/citations.style", { id, ...share }).then((res) => {
       runInAction(() => titles.set(id, res.data.title));
       return res.data.xml as string;
     });

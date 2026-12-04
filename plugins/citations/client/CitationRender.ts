@@ -97,7 +97,10 @@ export default class CitationRender extends Extension {
 
             const [render, style] = await Promise.all([
               loadEngine(),
-              loadStyle(styleId),
+              loadStyle(styleId, {
+                shareId: this.editor.props.shareId,
+                documentId: this.editor.props.id,
+              }),
             ]);
             // The doc may have changed while the engine loaded.
             if (target.isDestroyed) {

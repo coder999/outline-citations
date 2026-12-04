@@ -181,6 +181,7 @@ function Editor({ ref, ...props }: Props & { ref?: React.Ref<SharedEditor> }) {
               uploadFile={handleUploadFile}
               embeds={embeds}
               userPreferences={preferences}
+              shareId={shareId}
               {...props}
               onClickLink={handleClickLink}
               onChange={handleChange}

@@ -83,6 +83,8 @@ export type Props = {
   id?: string;
   /** The user id of the current user */
   userId?: string;
+  /** The share the editor is shown through, if any */
+  shareId?: string;
   /** The editor content, should only be changed if you wish to reset the content */
   value?: string | ProsemirrorData | ProsemirrorNode;
   /** The initial editor content as a markdown string, JSON object, or ProsemirrorNode */

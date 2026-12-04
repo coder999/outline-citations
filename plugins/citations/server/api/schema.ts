@@ -13,7 +13,12 @@ export const CitationsStylesSchema = BaseSchema.extend({
 export type CitationsStylesReq = z.infer<typeof CitationsStylesSchema>;
 
 export const CitationsStyleSchema = BaseSchema.extend({
-  body: z.object({ id: styleId }),
+  body: z.object({
+    id: styleId,
+    /** Lets a signed-out reader of a share fetch the shared document's style. */
+    shareId: z.string().max(255).optional(),
+    documentId: z.string().uuid().optional(),
+  }),
 });
 
 export type CitationsStyleReq = z.infer<typeof CitationsStyleSchema>;

@@ -1,5 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
-import { buildUser } from "@server/test/factories";
+import { DocumentPreference } from "@shared/types";
+import Redis from "@server/storage/redis";
+import { buildDocument, buildShare, buildUser } from "@server/test/factories";
 import { server as msw } from "@server/test/msw";
 import { getTestServer } from "@server/test/support";
 
@@ -136,5 +138,75 @@ describe("#citations.online", () => {
       body: { query: "synthetic" },
     });
     expect(res.status).toEqual(401);
+  });
+});
+
+describe("#citations.style", () => {
+  /** A published share of a document set to MLA; styles come from cache. */
+  async function sharedMla() {
+    for (const id of ["modern-language-association", "apa"]) {
+      await Redis.defaultClient.set(
+        `citations:style:${id}`,
+        JSON.stringify({ id, title: id, xml: `<style id="${id}"/>` }),
+      );
+    }
+    const user = await buildUser();
+    const document = await buildDocument({
+      teamId: user.teamId,
+      userId: user.id,
+    });
+    document.setPreference(
+      DocumentPreference.CitationStyle,
+      "modern-language-association",
+    );
+    await document.save();
+    const share = await buildShare({
+      teamId: user.teamId,
+      userId: user.id,
+      documentId: document.id,
+    });
+    return { user, document, share };
+  }
+
+  it("gives a signed-out reader the shared document's style", async () => {
+    const { share, document } = await sharedMla();
+    const res = await server.post("/api/citations.style", {
+      body: {
+        id: "modern-language-association",
+        shareId: share.id,
+        documentId: document.id,
+      },
+    });
+    expect(res.status).toEqual(200);
+    expect((await res.json()).data.id).toEqual("modern-language-association");
+  });
+
+  it("refuses a signed-out reader any other style", async () => {
+    const { share, document } = await sharedMla();
+    const res = await server.post("/api/citations.style", {
+      body: { id: "apa", shareId: share.id, documentId: document.id },
+    });
+    expect(res.status).toEqual(403);
+  });
+
+  it("refuses a signed-out reader without a live share", async () => {
+    const { share } = await sharedMla();
+    const none = await server.post("/api/citations.style", {
+      body: { id: "modern-language-association" },
+    });
+    expect(none.status).toEqual(401);
+    await share.update({ published: false });
+    const unpublished = await server.post("/api/citations.style", {
+      body: { id: "modern-language-association", shareId: share.id },
+    });
+    expect(unpublished.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("gives a signed-in user any style", async () => {
+    const { user } = await sharedMla();
+    const res = await server.post("/api/citations.style", user, {
+      body: { id: "apa" },
+    });
+    expect(res.status).toEqual(200);
   });
 });
