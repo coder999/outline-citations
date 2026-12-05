@@ -64,9 +64,24 @@ export function fromDecorations<T>(
  * @param runs the formatted runs.
  * @returns the elements.
  */
+/** A stretch of right-to-left text: from one RTL letter to the last, through spaces, digits and punctuation. */
+const RTL_STRETCH =
+  /([\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF](?:[\s\d\p{P}\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])?)/u;
+
+/**
+ * Isolates right-to-left stretches (a Hebrew title, an Arabic journal) so the
+ * numbers and punctuation around them keep the entry's own direction.
+ */
+function isolateRtl(text: string): React.ReactNode {
+  const parts = text.split(RTL_STRETCH);
+  return parts.length === 1
+    ? text
+    : parts.map((part, i) => (i % 2 ? <bdi key={i}>{part}</bdi> : part));
+}
+
 export function renderRuns(runs: Run[]) {
   return runs.map((run, i) => {
-    let el: React.ReactNode = run.text;
+    let el: React.ReactNode = isolateRtl(run.text);
     if (run.italic) {
       el = <em>{el}</em>;
     }
